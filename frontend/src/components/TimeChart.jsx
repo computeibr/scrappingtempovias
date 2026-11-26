@@ -38,9 +38,9 @@ const CustomTooltip = ({ active, payload, label }) => {
       {media !== null && media !== undefined && mediaReferencia !== null && mediaReferencia !== undefined && (
         <p className="text-white/50 text-xs mt-1">
           Variação: {media > mediaReferencia
-            ? <span className="text-red-300">+{((media - mediaReferencia) / mediaReferencia * 100).toFixed(0)}% acima</span>
+            ? <span className="text-red-300">{((media - mediaReferencia) / mediaReferencia * 100).toFixed(0)}% mais lento</span>
             : media < mediaReferencia
-            ? <span className="text-green-300">{(((media - mediaReferencia) / mediaReferencia) * 100).toFixed(0)}% abaixo</span>
+            ? <span className="text-green-300">{(((mediaReferencia - media) / mediaReferencia) * 100).toFixed(0)}% mais rápido</span>
             : <span>igual à referência</span>}
         </p>
       )}

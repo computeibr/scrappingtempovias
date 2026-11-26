@@ -43,3 +43,6 @@ public/upload/
 
 # Cobertura de testes
 coverage/
+
+# Coleta local do Waze Traffic View (dados gerados por scripts/coletarWaze.js)
+waze/trafficview/

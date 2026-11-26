@@ -179,7 +179,7 @@ export default function Agente() {
                   <p>ETL_CONCURRENCY=8</p>
                   <p>Puppeteer → Google Maps</p>
                   <p>Grava heartbeat após cada ciclo</p>
-                  <p>ecosystem.config.js</p>
+                  <p>scripts\iniciar.bat (sem frontend)</p>
                 </div>
                 <div>
                   <p className="font-bold text-[#004A80] mb-2">[ VPS — Docker/EasyPanel ]</p>
@@ -213,10 +213,12 @@ export default function Agente() {
               Corrigido com <code className="bg-gray-100 px-1 rounded">Promise.race</code> contra timeout: 15s no <code className="bg-gray-100 px-1 rounded">close()</code> (com fallback para <code className="bg-gray-100 px-1 rounded">SIGKILL</code>) e 30s no <code className="bg-gray-100 px-1 rounded">launch()</code>.
             </Item>
             <Item label="Deploy VPS">A cada <code className="bg-gray-100 px-1 rounded">git push main</code>, o EasyPanel faz redeploy automático do container.</Item>
-            <Item label="PM2 local">
-              Instalar globalmente (apenas uma vez): <code className="bg-gray-100 px-1 rounded">npm install -g pm2</code>.{' '}
-              Iniciar: <code className="bg-gray-100 px-1 rounded">pm2 start ecosystem.config.js</code>.{' '}
-              Parar: <code className="bg-gray-100 px-1 rounded">pm2 stop my-app</code>.{' '}
+            <Item label="PM2 local — iniciar.bat">
+              A máquina local existe só para o ETL (poupa a VPS); o frontend dos usuários é servido pela VPS.{' '}
+              Basta executar <code className="bg-gray-100 px-1 rounded">scripts\iniciar.bat</code>: se o serviço <code className="bg-gray-100 px-1 rounded">tempovias</code> já estiver rodando (<code className="bg-gray-100 px-1 rounded">pm2 pid</code>), não reinicia;{' '}
+              senão verifica <code className="bg-gray-100 px-1 rounded">.env</code> da raiz (<code className="bg-gray-100 px-1 rounded">ETL_ENABLED=true</code>, sem <code className="bg-gray-100 px-1 rounded">ETL_FAILOVER=true</code>), instala deps do backend/PM2 se faltarem e faz <code className="bg-gray-100 px-1 rounded">pm2 start ecosystem.config.js</code> + <code className="bg-gray-100 px-1 rounded">pm2 save</code>.{' '}
+              Nos dois casos termina exibindo <code className="bg-gray-100 px-1 rounded">pm2 logs tempovias</code> (Ctrl+C sai do log; o ETL continua).{' '}
+              O Express local segue de pé porque o ETL lê as rotas em <code className="bg-gray-100 px-1 rounded">localhost:3001/rota/rotasvia</code>.{' '}
               Persistir entre reboots: <code className="bg-gray-100 px-1 rounded">pm2-windows-startup install</code>.
             </Item>
             <Item label="Banco — sync()">Todos os <code className="bg-gray-100 px-1 rounded">.sync()</code> do Sequelize estão comentados. Schema criado pelo <code className="bg-gray-100 px-1 rounded">init.sql</code>. Novas colunas devem ser executadas manualmente em produção via <code className="bg-gray-100 px-1 rounded">ALTER TABLE ... ADD COLUMN IF NOT EXISTS</code>.</Item>
@@ -232,6 +234,15 @@ export default function Agente() {
             </Item>
             <Item label="Card hora atual">
               Ao selecionar uma rota, aparece card com: média da hora atual, referência histórica e % de variação — base para alertas aos gestores. Estrutura: header (nome completo da rota) / main (métricas em 3 colunas) / footer (contexto histórico).
+            </Item>
+            <Item label="Waze (/waze)">
+              Somente Admin. Leituras do Waze Traffic View gravadas localmente por <code className="bg-gray-100 px-1 rounded">scripts/coletarWaze.js</code> (a cada 5 min, sem banco) em <code className="bg-gray-100 px-1 rounded">waze/trafficview/</code>. Tabela com filtro "Só rotatórias" e busca; colunas agora / média observada / histórico Waze (média) / variação / % sem leitura. Detalhe: gráfico observado × histórico Waze e faixa com a situação de cada leitura (com tempo, sem dados, ausente — hipótese de free flow). Objetivo: comparar rotas antes e depois de uma obra. Seção "Antes × depois da obra": rota do Google (antes, 4 semanas anteriores) × rota do Waze (depois), ligadas em <code className="bg-gray-100 px-1 rounded">waze/comparacoes.json</code> — tempo total de origem a destino por hora, dias úteis e fim de semana. Seletor Típico / Dia da semana / Data: compara o mesmo dia da semana (ou uma data real) entre antes da obra, durante a obra (Google) e depois (Waze), com faixa de variação normal e feriados fora das medianas. Abaixo, dois mapas lado a lado (traçado do Google × do Waze, mesma escala) com a extensão de cada caminho. Leituras de versões antigas da rota Waze (extensão diferente) são descartadas. Seletor de horas no topo (0h–23h + atalhos Dia todo / Pico manhã / Pico tarde): cards e tabela mostram a média das leituras nessas horas; os cards só usam horas com leitura do Google e do Waze. Links "Abrir no Google Maps" / "Abrir no Waze" nos mapas e na tabela.
+            </Item>
+            <Item label="Antes × Depois (/antes-depois)">
+              Todos os usuários (rotas visíveis). Compara a mesma rota do Google em dois períodos (antes e depois de uma obra), com filtros de dias da semana, turnos/horas e feriados, como no painel do Power BI. Resultado sempre por extenso ("Melhorou: 58% menos tempo, de 18,5 para 7,8 min") — nunca "−58%" solto. Indicadores: normalidade, previsibilidade (9 em 10 viagens), comparação com a via livre (madrugada), horas congestionadas, hora de pico, desvios de caminho. Endpoint <code className="bg-gray-100 px-1 rounded">GET /api/comparar-rota/:id</code> (só SELECT).
+            </Item>
+            <Item label="Google × Waze (/comparacao-waze)">
+              Somente Admin. Compara qualquer rota do Google (banco, só leitura) num dia e horas escolhidos com qualquer rota do Waze em outro dia e horas (atalhos pico manhã 7–9h e tarde 16–18h, como na planilha da rotatória da Barra). Gráfico hora a hora dos dois dias; cada comparação vai para uma tabela (média Google × média Waze, diferença em min e %, "Melhorou" / "Piorou" / "Sem mudança" até 5%), guardada no navegador e copiável para o Excel. Endpoint <code className="bg-gray-100 px-1 rounded">GET /api/waze/dia?fonte=google|waze&amp;id=&amp;data=</code>.
             </Item>
             <Item label="Mapa (/mapa)">
               Página separada com o mapa Google Maps completo. Clicar em qualquer rota abre modal com o <code className="bg-gray-100 px-1 rounded">TimeChart</code> daquela rota. Dropdown de categorias no topo (múltipla seleção) filtra as rotas exibidas. Linhas com opacidade 0,9 e espessura 4 (ativa: 7) para bom contraste. Visível a todos os usuários autenticados.

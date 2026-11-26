@@ -109,14 +109,15 @@ export default function StatsCards({ resumo, rotaSelecionada, historico }) {
                   </div>
                   <div className="px-5 py-4">
                     <p className="text-xs text-gray-400 mb-1">Variação vs. referência</p>
+                    {/* Sempre por extenso: "-81%" sozinho não deixa claro que tempo menor = melhor */}
                     <p
-                      className="text-3xl font-bold leading-none"
+                      className="text-2xl font-bold leading-tight"
                       style={{ color: variacao > 5 ? '#E51B23' : variacao < -5 ? '#34973B' : '#92400E' }}
                     >
-                      {variacao > 0 ? '+' : ''}{variacao}%
+                      {variacao === 0 ? 'Igual ao normal' : <>{variacao > 0 ? '▲' : '▼'} {Math.abs(variacao)}% {variacao > 0 ? 'mais lento' : 'mais rápido'}</>}
                     </p>
                     <p className="text-xs mt-1.5" style={{ color: variacao > 5 ? '#E51B23' : variacao < -5 ? '#34973B' : '#92400E' }}>
-                      {variacao > 5 ? 'Acima do esperado' : variacao < -5 ? 'Melhor que o esperado' : 'Dentro do padrão'}
+                      {variacao > 5 ? 'Pior que o normal' : variacao < -5 ? 'Melhor que o normal' : 'Dentro do normal'} · {Math.abs(Math.round(mediaHoraAtual - mediaRef))} min {mediaHoraAtual >= mediaRef ? 'a mais' : 'a menos'}
                     </p>
                   </div>
                 </div>

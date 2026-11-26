@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 
 export default defineConfig({
   plugins: [react()],
+  envDir: '..', // usa o .env da raiz (só variáveis VITE_* vão para o bundle)
   server: {
     port: 3000,
     proxy: {

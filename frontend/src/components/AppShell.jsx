@@ -4,6 +4,11 @@ import { useAuth } from '../contexts/AuthContext';
 
 // ─── Ícones inline ────────────────────────────────────────────────────────────
 const Icons = {
+  compare: (
+    <svg viewBox="0 0 24 24" className="w-5 h-5 fill-current">
+      <path d="M9 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h4v2h2V1H9v2zm0 15H5l4-5v5zm10-15h-5v2h5v13l-5-6v9h5a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2z" />
+    </svg>
+  ),
   dashboard: (
     <svg viewBox="0 0 24 24" className="w-5 h-5 fill-current">
       <path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z" />
@@ -87,6 +92,7 @@ const NAV_ITEMS = [
   { to: '/',            label: 'Dashboard',     icon: Icons.dashboard },
   { to: '/monitor',     label: 'Monitor',        icon: Icons.monitor   },
   { to: '/mapa',        label: 'Mapa',           icon: Icons.map       },
+  { to: '/antes-depois', label: 'Antes × Depois', icon: Icons.compare  },
   { to: '/feriados',    label: 'Dias Não Úteis', icon: Icons.calendar  },
   { to: '/metodologia', label: 'Metodologia',    icon: Icons.book      },
 ];
@@ -100,6 +106,8 @@ const ADMIN_ONLY_ITEMS = [
   { to: '/ajustes',  label: 'Ajustes',            icon: Icons.settings },
   { to: '/saude',    label: 'Saúde do Sistema',   icon: Icons.health   },
   { to: '/agente',   label: 'Agente',             icon: Icons.agent    },
+  { to: '/waze',     label: 'Waze',               icon: Icons.route    },
+  { to: '/comparacao-waze', label: 'Google × Waze', icon: Icons.route },
 ];
 
 // ─── NavItem ─────────────────────────────────────────────────────────────────

@@ -12,6 +12,9 @@ import Saude from './pages/Saude';
 import Agente from './pages/Agente';
 import Mapa from './pages/Mapa';
 import Perfil from './pages/Perfil';
+import Waze from './pages/Waze';
+import WazeComparacao from './pages/WazeComparacao';
+import CompararRota from './pages/CompararRota';
 
 function PrivateRoute({ children }) {
   const { token } = useAuth();
@@ -93,6 +96,30 @@ export default function App() {
             element={
               <PrivateRoute>
                 <Mapa />
+              </PrivateRoute>
+            }
+          />
+          <Route
+            path="/waze"
+            element={
+              <PrivateRoute>
+                <Waze />
+              </PrivateRoute>
+            }
+          />
+          <Route
+            path="/antes-depois"
+            element={
+              <PrivateRoute>
+                <CompararRota />
+              </PrivateRoute>
+            }
+          />
+          <Route
+            path="/comparacao-waze"
+            element={
+              <PrivateRoute>
+                <WazeComparacao />
               </PrivateRoute>
             }
           />

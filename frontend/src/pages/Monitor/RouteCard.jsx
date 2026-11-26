@@ -65,11 +65,15 @@ export default function RouteCard({ rota }) {
             </div>
             {rota.variacao !== null && (
               <div className="text-right flex-shrink-0">
+                {/* Sempre por extenso: tempo menor que o normal = mais rápido (melhor) */}
                 <p className={`text-2xl font-bold leading-none ${cfg.varCor}`}>
-                  {rota.variacao > 0 ? '+' : ''}{rota.variacao}%
+                  {rota.variacao === 0 ? '=' : rota.variacao > 0 ? '▲' : '▼'} {Math.abs(rota.variacao)}%
                 </p>
-                <p className="text-xs text-gray-400 mt-1.5">
-                  ref. {rota.mediaHistorica?.media} min
+                <p className={`text-xs font-medium mt-1 ${cfg.varCor}`}>
+                  {rota.variacao === 0 ? 'igual ao normal' : rota.variacao > 0 ? 'mais lento' : 'mais rápido'}
+                </p>
+                <p className="text-xs text-gray-400 mt-0.5">
+                  normal: {rota.mediaHistorica?.media} min
                 </p>
               </div>
             )}

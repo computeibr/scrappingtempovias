@@ -1,8 +1,9 @@
 services:
 
-  # ── Aplicação Node.js + Frontend (VPS/EasyPanel — sem scraping) ──────────────
-  # O ETL roda na máquina local via PM2 (ETL_ENABLED=true no .env local).
-  # No EasyPanel, configure ETL_ENABLED=false nas variáveis de ambiente da service.
+  # ── Aplicação Node.js + Frontend (VPS/EasyPanel — ETL só em failover) ────────
+  # O ETL principal roda na máquina local via PM2 (scripts\iniciar.bat).
+  # No EasyPanel, configure ETL_ENABLED=true e ETL_FAILOVER=true: a VPS só coleta
+  # se a máquina local ficar mais de ETL_FAILOVER_MINUTOS sem rodar.
   app:
     build:
       context: .

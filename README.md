@@ -230,16 +230,16 @@ O sistema tem **dois modos** de execução, com comportamentos distintos:
 - Hot reload ativo — alterações refletem imediatamente sem precisar buildar
 - Acesse o sistema em `http://localhost:3000`
 
-### Modo produção local (PM2 + ETL)
-- O Express serve o build do Vite (`frontend/dist/`) na porta `3001`
-- PM2 gerencia o processo — `pm2 start ecosystem.config.js`
-- `ETL_ENABLED=true` no `.env` local ativa o Puppeteer
-- Acesse em `http://localhost:3001`
+### Modo produção local (PM2 + ETL) — coletora principal
+- Esta máquina existe para rodar o ETL e poupar a VPS — **não serve o frontend aos usuários**
+- Basta executar `scripts\iniciar.bat` (verifica `.env`, instala dependências do backend e o PM2, sobe com `pm2 start ecosystem.config.js`)
+- O Express local continua de pé porque o ETL lê a lista de rotas em `localhost:3001/rota/rotasvia`
+- `.env` local: `ETL_ENABLED=true` e `ETL_FAILOVER=false` (ou ausente)
 
 ### Modo produção VPS (Docker + EasyPanel)
 - O Dockerfile compila o frontend (Stage 1) e sobe o Express (Stage 2)
-- `ETL_ENABLED=false` configurado no EasyPanel — sem scraping na VPS
-- Frontend + API na porta `3001`, servidos pelo container
+- Frontend + API na porta `3001`, servidos pelo container — é aqui que os usuários acessam o sistema
+- ETL em modo **backup**: `ETL_ENABLED=true` + `ETL_FAILOVER=true` no EasyPanel — só coleta se a máquina local ficar mais de `ETL_FAILOVER_MINUTOS` sem rodar (evita perder dados de monitoramento)
 
 ---
 
@@ -264,21 +264,18 @@ Acesse `http://localhost:3000`
 
 ### Produção local com PM2 (máquina que roda o ETL)
 
+Execute `scripts\iniciar.bat` (duplo clique). Ele faz o equivalente a:
+
 ```bash
-# Primeira vez — instalar dependências e buildar o frontend
-npm install
-cd frontend && npm install && npm run build && cd ..
-
-# Instalar PM2 globalmente (apenas na primeira vez)
-npm install -g pm2
-
-# Iniciar com PM2
+npm install                     # só se faltar node_modules (frontend não é necessário aqui)
+npm install -g pm2              # só se o PM2 não estiver instalado
 pm2 start ecosystem.config.js
 pm2 save                        # persiste na inicialização do sistema
+```
 
+```bash
 # Atualizar após mudanças no código
-cd frontend && npm run build && cd ..
-pm2 restart my-app
+pm2 restart tempovias
 ```
 
 > Para reiniciar automaticamente após reboot no Windows: `pm2-windows-startup install`
@@ -432,17 +429,18 @@ volumes:
 
 ```
 [Máquina local — Node.js + PM2]     [VPS — Docker + EasyPanel]
-  ETL_ENABLED=true                    ETL_ENABLED=false
-  Puppeteer coleta Google Maps         Express API + Frontend
-  node-cron a cada 5 min               Sem Puppeteer/Chromium
-  ecosystem.config.js                  docker-compose.yml
+  ETL principal (padrão)              Express API + Frontend (usuários)
+  ETL_ENABLED=true                    ETL_ENABLED=true + ETL_FAILOVER=true
+  ETL_FAILOVER=false                  ETL backup: só coleta se a local parar
+  Puppeteer coleta a cada 5 min       (heartbeat > ETL_FAILOVER_MINUTOS)
+  scripts\iniciar.bat                 docker-compose.yml
         ↓                                     ↓
         └──────── PostgreSQL (VPS) ───────────┘
                   (banco único, compartilhado)
 ```
 
-- **Local (PM2):** coleta dados, salva no banco da VPS via PostgreSQL remoto. PM2 + `pm2-windows-startup` reinicia após quedas de energia.
-- **VPS (Docker):** apenas serve a API e o frontend. `ETL_ENABLED=false` configurado no EasyPanel — nunca roda Puppeteer.
+- **Local (PM2):** coletora padrão — roda o ETL e salva no banco da VPS via PostgreSQL remoto, poupando a VPS. PM2 + `pm2-windows-startup` reinicia após quedas de energia.
+- **VPS (Docker):** serve a API e o frontend aos usuários. Em caso de falha da máquina local (sem heartbeat por mais de `ETL_FAILOVER_MINUTOS`), assume o ETL momentaneamente para não perder dados de monitoramento; quando a local volta, a VPS volta a ignorar os ciclos.
 - A cada `git push` para `main`, o EasyPanel faz redeploy automático do container da VPS.
 
 ### ETL — arquitetura resumida
@@ -558,6 +556,8 @@ DB_HOST=<host do PostgreSQL — geralmente o nome do serviço postgres no EasyPa
 DB_PORT=5432
 DB_SSL=false
 ETL_ENABLED=true
+ETL_FAILOVER=true
+ETL_FAILOVER_MINUTOS=10
 ETL_CONCURRENCY=20
 ETL_FAST_MODE=true
 ETL_TAB_DELAY=500
@@ -569,7 +569,7 @@ ALERT_EMAIL_TO=<destinatário — opcional>
 ALERTA_CPU_PORCENTO=80
 ```
 
-> O `docker-compose.yml` tem `ETL_ENABLED: ${ETL_ENABLED:-true}` — **o default é `true`**. Defina explicitamente `ETL_ENABLED=false` se não quiser scraping nesse container.
+> O `docker-compose.yml` tem `ETL_ENABLED: ${ETL_ENABLED:-false}` e `ETL_FAILOVER: ${ETL_FAILOVER:-false}`. Na VPS defina **ambos como `true`**: o ETL fica em modo backup e só coleta se a máquina local parar. Nunca use `ETL_FAILOVER=false` na VPS — ela passaria a coletar junto com a máquina local.
 
 ---
 
@@ -658,10 +658,10 @@ O sistema atende à **CETRIO / Prefeitura do Rio de Janeiro** com o objetivo de 
 
 | Ambiente | Função | Tecnologia | ETL_ENABLED |
 |---|---|---|---|
-| Máquina local do cliente | Scraping a cada 5 min + backend + frontend | Node.js + PM2 + Windows | `true` |
-| VPS (EasyPanel) | Backend + frontend apenas (sem scraping) | Docker + Node.js | `false` (padrão no Dockerfile) |
+| Máquina local do cliente | Scraping a cada 5 min (coletora padrão) | Node.js + PM2 + Windows | `true` (`ETL_FAILOVER=false`) |
+| VPS (EasyPanel) | Backend + frontend aos usuários; scraping só em failover | Docker + Node.js | `true` (`ETL_FAILOVER=true`) |
 
-- A máquina local coleta e salva os dados. A VPS apenas exibe. Ambos usam o **mesmo PostgreSQL** na VPS.
+- A máquina local coleta e salva os dados; a VPS exibe. Se a máquina local cair, a VPS assume a coleta momentaneamente para não perder dados. Ambos usam o **mesmo PostgreSQL** na VPS.
 - PM2 + `pm2-windows-startup` garante que o scraping recomece automaticamente após quedas de energia na máquina local.
 - A variável `ETL_ENABLED` controla isso — **nunca remover essa verificação do `app.js`**.
 

@@ -9,6 +9,8 @@ const dashboard = require('./controller/dashboard');
 const monitor = require('./controller/monitor');
 const feriados = require('./controller/feriados');
 const health = require('./controller/health');
+const waze = require('./controller/waze');
+const compararRota = require('./controller/compararRota');
 
 const app = express();
 
@@ -33,6 +35,8 @@ app.use('/api/monitor', monitor);
 app.use('/api/feriados', feriados);
 app.use('/api/health', health);
 app.use('/api/rotas', rotasvia);
+app.use('/api/comparar-rota', compararRota); // só SELECT
+app.use('/api/waze', waze); // lê arquivos de waze/trafficview (sem banco)
 
 // Serve o frontend (build do Vite) em produção
 const frontendBuild = path.resolve(__dirname, 'frontend', 'dist');
