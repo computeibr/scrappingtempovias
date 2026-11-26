@@ -735,7 +735,7 @@ export default function Waze() {
   const [erro, setErro] = useState('');
   const [dias, setDias] = useState(1);
   const [busca, setBusca] = useState('');
-  const [soRotatorias, setSoRotatorias] = useState(true);
+  const [soRotatorias, setSoRotatorias] = useState(false);
   const [selecionadaId, setSelecionadaId] = useState(null);
   const [obras, setObras] = useState(null);
   const [horas, setHoras] = useState(TODAS_HORAS);
@@ -783,7 +783,7 @@ export default function Waze() {
               <h1 className="text-xl font-bold text-[#13335A]">Waze — tempo das rotas</h1>
               <p className="text-sm text-gray-500 mt-0.5">
                 {dados?.totalLeituras
-                  ? `${dados.totalLeituras} leituras no período · última às ${new Date(dados.ultimaLeitura).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`
+                  ? `${rotas.length} rotas no feed · ${dados.totalLeituras} coletas no período · última às ${new Date(dados.ultimaLeitura).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`
                   : 'Coleta local do Traffic View a cada 5 minutos'}
               </p>
             </div>
@@ -853,6 +853,7 @@ export default function Waze() {
                         <th className="font-medium px-3 py-2 whitespace-nowrap">Histórico Waze (média)</th>
                         <th className="font-medium px-3 py-2 whitespace-nowrap">Observado × histórico</th>
                         <th className="font-medium px-3 py-2 whitespace-nowrap">Sem leitura</th>
+                        <th className="font-medium px-3 py-2 whitespace-nowrap">Gravando desde</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -886,11 +887,14 @@ export default function Waze() {
                             <td className="px-3 py-2.5 whitespace-nowrap">{fmtSeg(mediaRota(r, 'sh', 'nh'))}</td>
                             <td className="px-3 py-2.5 whitespace-nowrap"><Variacao valor={pct(mediaRota(r, 's', 'n'), mediaRota(r, 'sh', 'nh'))} /></td>
                             <td className="px-3 py-2.5 whitespace-nowrap text-gray-600">{semLeitura}% <span className="text-gray-400">de {r.leituras}</span></td>
+                            <td className="px-3 py-2.5 whitespace-nowrap text-gray-600" title="Primeira vez que a rota apareceu no feed">
+                              {r.primeiraVez ? new Date(r.primeiraVez).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—'}
+                            </td>
                           </tr>
                         );
                       })}
                       {filtradas.length === 0 && (
-                        <tr><td colSpan={6} className="px-4 py-6 text-center text-gray-500">Nenhuma rota com esse nome. Limpe a busca ou desmarque "Só rotatórias".</td></tr>
+                        <tr><td colSpan={7} className="px-4 py-6 text-center text-gray-500">Nenhuma rota com esse nome. Limpe a busca ou desmarque "Só rotatórias".</td></tr>
                       )}
                     </tbody>
                   </table>

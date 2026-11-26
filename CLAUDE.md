@@ -60,7 +60,7 @@ Plataforma full-stack para monitoramento automático do tempo de viagem em rotas
     ├── src/
     │   ├── pages/Login.jsx
     │   ├── pages/Dashboard.jsx      ← sem mapa (custo API); linha ref. histórica no gráfico; master-detail mobile
-    │   ├── pages/Waze.jsx           ← Admin only: tabela de rotas do Waze (filtro "Só rotatórias"), gráfico observado × histórico Waze, faixa de situação de cada leitura
+    │   ├── pages/Waze.jsx           ← Admin only: lista das rotas gravadas do Waze (abre com todas; filtro "Só rotatórias" opcional; topo "N rotas no feed · N coletas · última às"; coluna "Gravando desde" = primeira vez no feed), gráfico observado × histórico Waze, faixa de situação de cada leitura
     │   ├── pages/Mapa.jsx           ← mapa Google Maps + dropdown de filtro por categoria (múltipla seleção) + modal com gráfico ao clicar (todos os usuários)
     │   ├── pages/Perfil.jsx         ← todos os usuários: editar nome, e-mail, senha e avatar (sem alterar perfilId)
     │   ├── pages/Admin.jsx         ← CRUD de rotas + preview mapa (fitBounds) + validação visual de campos + compartilhamento inline
