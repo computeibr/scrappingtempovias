@@ -69,9 +69,9 @@ async function ciclo() {
     for (const feed of FEEDS) {
       try {
         const r = await coletarFeed(feed, agora);
-        console.log(`[waze] ${hora} ${feed.nome}: ${r.rotas} rotas, ${r.semDados} sem dados, ${r.ausentes} ausentes, ${r.gravadas} leituras novas. [${ORIGEM}]`);
+        console.log(`Leituras waze: ok (${hora} ${feed.nome}: ${r.rotas} rotas, ${r.semDados} sem dados, ${r.ausentes} ausentes, ${r.gravadas} leituras novas) [${ORIGEM}]`);
       } catch (err) {
-        console.error(`[waze] ${hora} ${feed.nome}: falha na coleta: ${semUrl(err.message)}`);
+        console.error(`Leituras waze: FALHA (${hora} ${feed.nome}: ${semUrl(err.message)}) [${ORIGEM}]`);
       }
     }
   } catch (err) {

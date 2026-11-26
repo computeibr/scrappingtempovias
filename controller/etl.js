@@ -171,6 +171,7 @@ let ciclosBrowser = 0;
 // Após N falhas seguidas, aborta o restante da fila e força recycle do browser.
 const LIMITE_FALHAS_SEGUIDAS = parseInt(process.env.ETL_LIMITE_FALHAS_SEGUIDAS || '8', 10);
 let falhasSeguidasRota = 0;
+let lidasNoCiclo = 0; // rotas lidas com sucesso no ciclo atual (resumo no log)
 
 // close()/launch() do Puppeteer não têm timeout próprio: se o Chromium ficar
 // preso (observado no Windows ao reciclar), o await nunca resolve, isRunning
@@ -307,6 +308,7 @@ async function worker(browser, fila, id) {
       const rota = fila.shift();
       if (!rota) continue;
       const ok = await getTempoVias(page, rota.url, rota.name, rota.id);
+      if (ok) lidasNoCiclo++;
       falhasSeguidasRota = ok ? 0 : falhasSeguidasRota + 1;
       if (falhasSeguidasRota >= LIMITE_FALHAS_SEGUIDAS && fila.length > 0) {
         console.warn(`ETL: ${falhasSeguidasRota} falhas seguidas — browser degradado. Abortando ${fila.length} rota(s) restantes e forçando recycle.`);
@@ -384,6 +386,7 @@ async function agendamentoDefinido() {
     browser = await obterBrowser();
     ciclosBrowser++;
     falhasSeguidasRota = 0;
+    lidasNoCiclo = 0;
 
     const promises = [];
     const abas = Math.min(CONCURRENCY, fila.length);
@@ -398,6 +401,8 @@ async function agendamentoDefinido() {
 
     const segundos = ((Date.now() - inicio) / 1000).toFixed(1);
     console.log(`Ciclo concluído em ${segundos}s (${data.rotasvias.length} rotas, ${abas} abas). [${ETL_SOURCE}]`);
+    const total = data.rotasvias.length;
+    console.log(`Leituras google: ${lidasNoCiclo > 0 ? 'ok' : 'FALHA'} (${lidasNoCiclo} de ${total} rotas${lidasNoCiclo < total ? `, ${total - lidasNoCiclo} sem leitura` : ''}) [${ETL_SOURCE}]`);
 
     await atualizarHeartbeat().catch(err =>
       console.warn('ETL: falha ao atualizar heartbeat:', err.message)
@@ -409,6 +414,7 @@ async function agendamentoDefinido() {
   } catch (error) {
     falhasConsecutivas++;
     console.error(`Erro no ciclo de scraping (falha ${falhasConsecutivas}):`, error.message);
+    console.error(`Leituras google: FALHA (${error.message}) [${ETL_SOURCE}]`);
     if (falhasConsecutivas >= 3) {
       await enviarAlertaEmail(error.message || String(error));
     }
