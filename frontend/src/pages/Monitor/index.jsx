@@ -115,9 +115,9 @@ export default function Monitor() {
             <div className="flex rounded-lg overflow-hidden border border-gray-300 text-xs">
               {[
                 { value: '',       label: 'Todos'  },
-                { value: 'acima',  label: '🔴 Acima' },
+                { value: 'acima',  label: '🔴 Mais lentas' },
                 { value: 'normal', label: '🟡 Normal' },
-                { value: 'abaixo', label: '🟢 Abaixo' },
+                { value: 'abaixo', label: '🟢 Mais rápidas' },
               ].map(({ value, label }, idx) => (
                 <button
                   key={value}
@@ -195,15 +195,15 @@ export default function Monitor() {
           <div className="grid grid-cols-3 gap-3 mb-4">
             <div className="bg-red-50 border border-red-200 rounded-xl p-3 text-center">
               <p className="text-2xl font-bold text-red-600">{resumo.acima}</p>
-              <p className="text-xs text-red-500 mt-0.5">Acima da média</p>
+              <p className="text-xs text-red-500 mt-0.5">Mais lentas que o normal</p>
             </div>
             <div className="bg-white border border-gray-200 rounded-xl p-3 text-center">
               <p className="text-2xl font-bold text-gray-600">{resumo.normal}</p>
-              <p className="text-xs text-gray-400 mt-0.5">Na média</p>
+              <p className="text-xs text-gray-400 mt-0.5">Normais</p>
             </div>
             <div className="bg-green-50 border border-green-200 rounded-xl p-3 text-center">
               <p className="text-2xl font-bold text-green-600">{resumo.abaixo}</p>
-              <p className="text-xs text-green-500 mt-0.5">Abaixo da média</p>
+              <p className="text-xs text-green-500 mt-0.5">Mais rápidas que o normal</p>
             </div>
           </div>
         )}

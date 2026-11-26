@@ -58,5 +58,7 @@ app.listen(port, () => {
   } else {
     console.log('ETL desativado (ETL_ENABLED != true).');
   }
+  // Coletor do Waze Traffic View → banco (independe do ETL do Google)
+  if (process.env.WAZE_ENABLED === 'true') require('./controller/wazeColetor');
   require('./utils/monitorSistema').iniciar();
 });

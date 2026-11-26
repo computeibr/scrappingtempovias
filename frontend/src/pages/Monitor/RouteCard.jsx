@@ -1,9 +1,9 @@
 const DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 
 const STATUS_CONFIG = {
-  acima:        { border: 'border-red-200',    bg: 'bg-red-50',   badge: 'bg-red-100 text-red-700',       dot: 'bg-red-500',    label: 'Acima da média',   varCor: 'text-red-600'   },
-  abaixo:       { border: 'border-green-200',  bg: 'bg-green-50', badge: 'bg-green-100 text-green-700',   dot: 'bg-green-500',  label: 'Abaixo da média',  varCor: 'text-green-600' },
-  normal:       { border: 'border-gray-200',   bg: 'bg-white',    badge: 'bg-gray-100 text-gray-600',     dot: 'bg-gray-400',   label: 'Na média',         varCor: 'text-gray-500'  },
+  acima:        { border: 'border-red-200',    bg: 'bg-red-50',   badge: 'bg-red-100 text-red-700',       dot: 'bg-red-500',    label: 'Mais lento que o normal',   varCor: 'text-red-600'   },
+  abaixo:       { border: 'border-green-200',  bg: 'bg-green-50', badge: 'bg-green-100 text-green-700',   dot: 'bg-green-500',  label: 'Mais rápido que o normal',  varCor: 'text-green-600' },
+  normal:       { border: 'border-gray-200',   bg: 'bg-white',    badge: 'bg-gray-100 text-gray-600',     dot: 'bg-gray-400',   label: 'Normal',         varCor: 'text-gray-500'  },
   sem_historico:{ border: 'border-gray-200',   bg: 'bg-white',    badge: 'bg-yellow-100 text-yellow-700', dot: 'bg-yellow-400', label: 'Sem histórico',    varCor: 'text-gray-400'  },
   sem_dados:    { border: 'border-gray-200',   bg: 'bg-gray-50',  badge: 'bg-gray-100 text-gray-400',     dot: 'bg-gray-300',   label: 'Sem dados',        varCor: 'text-gray-400'  },
 };
@@ -67,13 +67,13 @@ export default function RouteCard({ rota }) {
               <div className="text-right flex-shrink-0">
                 {/* Sempre por extenso: tempo menor que o normal = mais rápido (melhor) */}
                 <p className={`text-2xl font-bold leading-none ${cfg.varCor}`}>
-                  {rota.variacao === 0 ? '=' : rota.variacao > 0 ? '▲' : '▼'} {Math.abs(rota.variacao)}%
+                  {rota.variacao === 0 ? '=' : rota.variacao > 0 ? '▲' : '▼'} {String(Math.abs(rota.variacao)).replace('.', ',')}%
                 </p>
                 <p className={`text-xs font-medium mt-1 ${cfg.varCor}`}>
                   {rota.variacao === 0 ? 'igual ao normal' : rota.variacao > 0 ? 'mais lento' : 'mais rápido'}
                 </p>
                 <p className="text-xs text-gray-400 mt-0.5">
-                  normal: {rota.mediaHistorica?.media} min
+                  normal: {String(rota.mediaHistorica?.media ?? '—').replace('.', ',')} min
                 </p>
               </div>
             )}

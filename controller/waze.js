@@ -1,41 +1,41 @@
-// Waze Traffic View — leitura dos arquivos gravados por scripts/coletarWaze.js.
-// Lê waze/trafficview/*.jsonl e rotas.json. Só /comparacoes consulta o banco, e apenas com SELECT.
+// Waze Traffic View — leituras gravadas no banco (tabelas waze_*) por controller/wazeColetor.js.
+// Este controller só faz SELECT.
 const express = require('express');
 const fs = require('fs');
 const path = require('path');
 const { eAdmin } = require('../middlewares/auth');
+const db = require('../models/db');
 
 const router = express.Router();
-const PASTA = path.resolve(__dirname, '..', 'waze', 'trafficview');
+const TZ_SQL = "AT TIME ZONE 'America/Sao_Paulo'";
 
-function lerCatalogo() {
-  try { return JSON.parse(fs.readFileSync(path.join(PASTA, 'rotas.json'), 'utf8')); } catch { return {}; }
+// Catálogo { id: { id, name, fromName, toName, length, line, primeiraVez, ultimaVez } }
+async function lerCatalogo(ids) {
+  const rows = await db.query(
+    `SELECT id, name, from_name, to_name, length, line, primeira_vez, ultima_vez FROM waze_rotas
+      ${ids ? 'WHERE id IN (:ids)' : ''}`,
+    { replacements: { ids: ids || [] }, type: db.QueryTypes.SELECT },
+  );
+  return Object.fromEntries(rows.map((r) => [r.id, {
+    id: r.id, name: r.name, fromName: r.from_name, toName: r.to_name, length: r.length, line: r.line || [],
+    primeiraVez: new Date(r.primeira_vez).getTime(), ultimaVez: new Date(r.ultima_vez).getTime(),
+  }]));
 }
 
-// Leituras dos últimos `dias` dias (arquivos AAAA-MM-DD.jsonl), em ordem cronológica
-function lerLeituras(dias) {
-  let arquivos = [];
-  try { arquivos = fs.readdirSync(PASTA).filter((f) => /^\d{4}-\d{2}-\d{2}\.jsonl$/.test(f)).sort(); } catch { return []; }
-  if (dias > 0) arquivos = arquivos.slice(-(dias + 1)); // +1: janela de 24h cruza a meia-noite
-  const desde = dias > 0 ? Date.now() - dias * 24 * 3600 * 1000 : 0;
-  const leituras = [];
-  for (const f of arquivos) {
-    for (const linha of fs.readFileSync(path.join(PASTA, f), 'utf8').split('\n')) {
-      if (!linha.trim()) continue;
-      try {
-        const l = JSON.parse(linha);
-        if (l.coletadoEm >= desde) leituras.push(l);
-      } catch { /* linha corrompida: ignora */ }
-    }
-  }
-  return leituras;
-}
-
-function mediana(v) {
-  if (!v.length) return null;
-  const s = [...v].sort((a, b) => a - b);
-  const m = Math.floor(s.length / 2);
-  return s.length % 2 ? s[m] : Math.round((s[m - 1] + s[m]) / 2);
+// Leituras de UMA rota entre `desde` e `ate` (ms), no formato das coletas:
+// [{ coletadoEm, rotas: [{ id, time, historicTime, length, jamLevel }], ausentes: [id] }]
+async function lerLeituras(id, desde = 0, ate = Date.now() + 60000) {
+  const rows = await db.query(
+    `SELECT coletado_em, time_s, historic_time_s, length_m, jam_level, situacao FROM waze_leituras
+      WHERE rota_id = :id AND coletado_em >= :desde AND coletado_em < :ate ORDER BY coletado_em`,
+    { replacements: { id, desde: new Date(desde), ate: new Date(ate) }, type: db.QueryTypes.SELECT },
+  );
+  return rows.map((r) => {
+    const coletadoEm = new Date(r.coletado_em).getTime();
+    return r.situacao === 'ausente'
+      ? { coletadoEm, rotas: [], ausentes: [id] }
+      : { coletadoEm, rotas: [{ id, time: r.time_s, historicTime: r.historic_time_s, length: r.length_m, jamLevel: r.jam_level }], ausentes: [] };
+  });
 }
 
 // Rota editada no Waze muda de extensão: leituras com outra extensão são de outra versão
@@ -44,92 +44,118 @@ function mesmaVersao(cat, r) {
   if (!cat?.length || !r.length) return true;
   return Math.abs(r.length - cat.length) <= cat.length * 0.02;
 }
+function mediana(v) {
+  if (!v.length) return null;
+  const s = [...v].sort((a, b) => a - b);
+  const m = Math.floor(s.length / 2);
+  return s.length % 2 ? s[m] : Math.round((s[m - 1] + s[m]) / 2);
+}
 
-// GET /api/waze/rotas?dias=1 — catálogo + resumo de cada rota no período
-router.get('/rotas', eAdmin, (req, res) => {
+const MESMA_VERSAO_SQL = '(l.length_m IS NULL OR l.length_m = 0 OR c.length IS NULL OR abs(l.length_m - c.length) <= c.length * 0.02)';
+
+// GET /api/waze/rotas?dias=1 — catálogo + resumo de cada rota no período (contas feitas no banco)
+router.get('/rotas', eAdmin, async (req, res) => {
   const dias = Number(req.query.dias) || 0;
-  const catalogo = lerCatalogo();
-  const leituras = lerLeituras(dias);
+  const desde = new Date(dias > 0 ? Date.now() - dias * 24 * 3600 * 1000 : 0);
+  const base = `FROM waze_leituras l JOIN waze_rotas c ON c.id = l.rota_id WHERE l.coletado_em >= :desde AND ${MESMA_VERSAO_SQL}`;
+  const opts = { replacements: { desde }, type: db.QueryTypes.SELECT };
+  try {
+    const [catalogo, resumo, horas, ultimas, [total]] = await Promise.all([
+      lerCatalogo(),
+      db.query(`SELECT l.rota_id,
+          count(*) FILTER (WHERE situacao = 'ok')::int ok,
+          count(*) FILTER (WHERE situacao = 'sem_dados')::int sem_dados,
+          count(*) FILTER (WHERE situacao = 'ausente')::int ausente,
+          percentile_cont(0.5) WITHIN GROUP (ORDER BY time_s) FILTER (WHERE situacao = 'ok') med,
+          percentile_cont(0.5) WITHIN GROUP (ORDER BY historic_time_s) FILTER (WHERE situacao = 'ok' AND historic_time_s > 0) med_hist
+        ${base} GROUP BY 1`, opts),
+      // soma e contagem por hora do dia — a página calcula a média das horas escolhidas
+      db.query(`SELECT l.rota_id, extract(hour from l.coletado_em ${TZ_SQL})::int h,
+          coalesce(sum(time_s) FILTER (WHERE situacao = 'ok'), 0)::int s,
+          count(*) FILTER (WHERE situacao = 'ok')::int n,
+          coalesce(sum(historic_time_s) FILTER (WHERE situacao = 'ok' AND historic_time_s > 0), 0)::int sh,
+          count(*) FILTER (WHERE situacao = 'ok' AND historic_time_s > 0)::int nh
+        ${base} GROUP BY 1, 2`, opts),
+      db.query(`SELECT DISTINCT ON (l.rota_id) l.rota_id, l.coletado_em, time_s, historic_time_s, length_m, jam_level
+        ${base} AND situacao <> 'ausente' ORDER BY l.rota_id, l.coletado_em DESC`, opts),
+      db.query(`SELECT count(DISTINCT update_time)::int n, min(coletado_em) primeira, max(coletado_em) ultima
+        FROM waze_leituras WHERE coletado_em >= :desde`, opts),
+    ]);
 
-  const resumo = {};
-  for (const id of Object.keys(catalogo)) resumo[id] = {
-    tempos: [], historicos: [], ok: 0, semDados: 0, ausente: 0, ultima: null,
-    // soma e contagem por hora do dia — a página calcula a média das horas escolhidas
-    porHora: Array.from({ length: 24 }, () => ({ s: 0, n: 0, sh: 0, nh: 0 })),
-  };
-
-  for (const l of leituras) {
-    const { h } = horaETipo(l.coletadoEm);
-    for (const r of l.rotas) {
-      const s = resumo[r.id];
-      if (!s || !mesmaVersao(catalogo[r.id], r)) continue;
-      if (r.time > 0) {
-        s.ok++; s.tempos.push(r.time);
-        s.porHora[h].s += r.time; s.porHora[h].n++;
-        if (r.historicTime > 0) { s.historicos.push(r.historicTime); s.porHora[h].sh += r.historicTime; s.porHora[h].nh++; }
-      } else s.semDados++;
-      s.ultima = { ...r, coletadoEm: l.coletadoEm };
+    const porId = Object.fromEntries(resumo.map((r) => [r.rota_id, r]));
+    const ultimaPorId = Object.fromEntries(ultimas.map((u) => [u.rota_id, u]));
+    const horasPorId = {};
+    for (const x of horas) {
+      (horasPorId[x.rota_id] ||= Array.from({ length: 24 }, () => ({ s: 0, n: 0, sh: 0, nh: 0 })))[x.h] = { s: x.s, n: x.n, sh: x.sh, nh: x.nh };
     }
-    for (const id of l.ausentes || []) if (resumo[id]) resumo[id].ausente++;
+
+    const rotas = Object.values(catalogo).map((c) => {
+      const s = porId[c.id] || { ok: 0, sem_dados: 0, ausente: 0, med: null, med_hist: null };
+      const u = ultimaPorId[c.id];
+      return {
+        id: c.id,
+        name: c.name,
+        fromName: c.fromName,
+        toName: c.toName,
+        length: c.length,
+        primeiraVez: c.primeiraVez,
+        ultimaVez: c.ultimaVez,
+        // só as pontas do traçado ([lat, lng]) — para abrir a rota no Waze
+        origem: c.line?.[0] || null,
+        destino: c.line?.[c.line.length - 1] || null,
+        leituras: s.ok + s.sem_dados + s.ausente,
+        ok: s.ok,
+        semDados: s.sem_dados,
+        ausente: s.ausente,
+        medianaTempo: s.med != null ? Math.round(s.med) : null,
+        medianaHistorico: s.med_hist != null ? Math.round(s.med_hist) : null,
+        ultima: u ? { id: c.id, time: u.time_s, historicTime: u.historic_time_s, length: u.length_m, jamLevel: u.jam_level, coletadoEm: new Date(u.coletado_em).getTime() } : null,
+        porHora: horasPorId[c.id] || Array.from({ length: 24 }, () => ({ s: 0, n: 0, sh: 0, nh: 0 })),
+      };
+    }).sort((a, b) => (a.name || '').localeCompare(b.name || '', 'pt-BR'));
+
+    res.json({
+      rotas,
+      totalLeituras: total?.n || 0,
+      primeiraLeitura: total?.primeira ? new Date(total.primeira).getTime() : null,
+      ultimaLeitura: total?.ultima ? new Date(total.ultima).getTime() : null,
+    });
+  } catch (err) {
+    console.error('[waze] rotas:', err.message);
+    res.status(500).json({ erro: true, mensagem: 'Erro ao ler as rotas do Waze.' });
   }
-
-  const rotas = Object.values(catalogo).map((c) => {
-    const s = resumo[c.id];
-    return {
-      id: c.id,
-      name: c.name,
-      fromName: c.fromName,
-      toName: c.toName,
-      length: c.length,
-      primeiraVez: c.primeiraVez,
-      ultimaVez: c.ultimaVez,
-      // só as pontas do traçado ([lat, lng]) — para abrir a rota no Waze
-      origem: c.line?.[0] || null,
-      destino: c.line?.[c.line.length - 1] || null,
-      leituras: s.ok + s.semDados + s.ausente,
-      ok: s.ok,
-      semDados: s.semDados,
-      ausente: s.ausente,
-      medianaTempo: mediana(s.tempos),
-      medianaHistorico: mediana(s.historicos),
-      ultima: s.ultima,
-      porHora: s.porHora,
-    };
-  }).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
-
-  res.json({
-    rotas,
-    totalLeituras: leituras.length,
-    primeiraLeitura: leituras[0]?.coletadoEm || null,
-    ultimaLeitura: leituras[leituras.length - 1]?.coletadoEm || null,
-  });
 });
 
 // GET /api/waze/serie/:id?dias=1 — todas as leituras de uma rota, com status
-router.get('/serie/:id', eAdmin, (req, res) => {
+router.get('/serie/:id', eAdmin, async (req, res) => {
   const dias = Number(req.query.dias) || 0;
   const { id } = req.params;
-  const catalogo = lerCatalogo();
-  if (!catalogo[id]) return res.status(404).json({ erro: true, mensagem: 'Rota não encontrada.' });
+  try {
+    const catalogo = await lerCatalogo([id]);
+    if (!catalogo[id]) return res.status(404).json({ erro: true, mensagem: 'Rota não encontrada.' });
 
-  const pontos = [];
-  for (const l of lerLeituras(dias)) {
-    const r = l.rotas.find((x) => x.id === id);
-    if (r && !mesmaVersao(catalogo[id], r)) continue; // leitura de antes da rota ser editada no Waze
-    if (r) {
-      pontos.push({
-        t: l.coletadoEm,
-        time: r.time > 0 ? r.time : null,
-        historicTime: r.historicTime > 0 ? r.historicTime : null,
-        jamLevel: r.jamLevel,
-        status: r.time > 0 ? 'ok' : 'semDados',
-      });
-    } else if ((l.ausentes || []).includes(id)) {
-      pontos.push({ t: l.coletadoEm, time: null, historicTime: null, jamLevel: null, status: 'ausente' });
+    const pontos = [];
+    for (const l of await lerLeituras(id, dias > 0 ? Date.now() - dias * 24 * 3600 * 1000 : 0)) {
+      const r = l.rotas[0];
+      if (r && !mesmaVersao(catalogo[id], r)) continue; // leitura de antes da rota ser editada no Waze
+      if (r) {
+        pontos.push({
+          t: l.coletadoEm,
+          time: r.time > 0 ? r.time : null,
+          historicTime: r.historicTime > 0 ? r.historicTime : null,
+          jamLevel: r.jamLevel,
+          status: r.time > 0 ? 'ok' : 'semDados',
+        });
+      } else {
+        pontos.push({ t: l.coletadoEm, time: null, historicTime: null, jamLevel: null, status: 'ausente' });
+      }
     }
+    const { line, ...rota } = catalogo[id]; // traçado não é usado na página
+    res.json({ rota, pontos });
+  } catch (err) {
+    console.error('[waze] serie:', err.message);
+    res.status(500).json({ erro: true, mensagem: 'Erro ao ler as leituras da rota.' });
   }
-  const { line, ...rota } = catalogo[id]; // traçado não é usado na página
-  res.json({ rota, pontos });
 });
 
 // ─── Antes × depois da obra ─────────────────────────────────────────────────
@@ -169,14 +195,13 @@ async function antesGoogle(viaId, inicio, fim) {
   return { porHora, porFaixa, porTipo, km: kmModa[0]?.km || null };
 }
 
-function depoisWaze(wazeId, cat, desde) {
+async function depoisWaze(wazeId, cat, desde) {
   const tempos = { util: {}, fds: {} };
   const temposFaixa = { util: {}, fds: {} };
   const todos = { util: [], fds: [] };
   let primeira = null;
-  for (const l of lerLeituras(0)) {
-    if (l.coletadoEm < desde) continue;
-    const r = l.rotas.find((x) => x.id === wazeId);
+  for (const l of await lerLeituras(wazeId, desde)) {
+    const r = l.rotas[0];
     if (!r || !(r.time > 0) || !mesmaVersao(cat, r)) continue;
     const { h, faixa, tipo } = horaETipo(l.coletadoEm);
     (tempos[tipo][h] ||= []).push(r.time);
@@ -190,7 +215,7 @@ function depoisWaze(wazeId, cat, desde) {
 router.get('/comparacoes', eAdmin, async (req, res) => {
   let config = [];
   try { config = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'waze', 'comparacoes.json'), 'utf8')); } catch { /* sem config */ }
-  const catalogo = lerCatalogo();
+  const catalogo = await lerCatalogo();
   const Rotasvia = require('../models/rotasvia');
 
   try {
@@ -200,7 +225,7 @@ router.get('/comparacoes', eAdmin, async (req, res) => {
       const google = await Rotasvia.findByPk(c.googleRotaId, { attributes: ['id', 'name', 'url', 'geometry'] });
       const cat = catalogo[c.wazeRotaId];
       const antes = await antesGoogle(c.googleRotaId, inicioAntes, obra);
-      const depois = depoisWaze(c.wazeRotaId, cat, obra.getTime());
+      const depois = await depoisWaze(c.wazeRotaId, cat, obra.getTime());
 
       const porTipo = {};
       for (const tipo of ['util', 'fds']) {
@@ -303,11 +328,10 @@ async function leiturasGoogle(viaId, inicio, fim, filtro, feriados) {
     .filter((r) => r.min > 0 && filtro(r.ms, feriados));
 }
 
-function leiturasWaze(wazeId, cat, inicio, fim, filtro, feriados) {
+async function leiturasWaze(wazeId, cat, inicio, fim, filtro, feriados) {
   const out = [];
-  for (const l of lerLeituras(0)) {
-    if (l.coletadoEm < inicio || l.coletadoEm >= fim) continue;
-    const r = l.rotas.find((x) => x.id === wazeId);
+  for (const l of await lerLeituras(wazeId, inicio, fim)) {
+    const r = l.rotas[0];
     if (!r || !(r.time > 0) || !mesmaVersao(cat, r) || !filtro(l.coletadoEm, feriados)) continue;
     out.push({ ms: l.coletadoEm, min: r.time / 60 });
   }
@@ -343,13 +367,13 @@ router.get('/comparacoes/:i/grafico', eAdmin, async (req, res) => {
       durante: [Math.max(inicioObra ?? 0, inauguracao - SEMANAS_REF * SEMANA_MS), inauguracao],
       depois: [inauguracao, Date.now()],
     };
-    const cat = lerCatalogo()[c.wazeRotaId];
+    const cat = (await lerCatalogo([c.wazeRotaId]))[c.wazeRotaId];
 
     const [antes, durante] = await Promise.all([
       leiturasGoogle(c.googleRotaId, new Date(janelas.antes[0]), new Date(janelas.antes[1]), filtroRef, feriados),
       leiturasGoogle(c.googleRotaId, new Date(janelas.durante[0]), new Date(janelas.durante[1]), filtroRef, feriados),
     ]);
-    const depois = leiturasWaze(c.wazeRotaId, cat, janelas.depois[0], janelas.depois[1], filtroRef, feriados);
+    const depois = await leiturasWaze(c.wazeRotaId, cat, janelas.depois[0], janelas.depois[1], filtroRef, feriados);
 
     // Data específica: leituras reais daquele dia (Google antes da inauguração, Waze depois)
     let dia = null;
@@ -360,7 +384,7 @@ router.get('/comparacoes/:i/grafico', eAdmin, async (req, res) => {
       const fonte = ini >= inauguracao ? 'waze' : 'google';
       const todos = () => true;
       leiturasDia = fonte === 'waze'
-        ? leiturasWaze(c.wazeRotaId, cat, ini, fim, todos, feriados)
+        ? await leiturasWaze(c.wazeRotaId, cat, ini, fim, todos, feriados)
         : await leiturasGoogle(c.googleRotaId, new Date(ini), new Date(fim), todos, feriados);
       dia = { data, fonte, feriado: feriados.get(data) || null, n: leiturasDia.length };
     }
@@ -410,9 +434,9 @@ router.get('/dia', eAdmin, async (req, res) => {
     const todos = () => true;
     let leituras;
     if (fonte === 'waze') {
-      const cat = lerCatalogo()[id];
+      const cat = (await lerCatalogo([id]))[id];
       if (!cat) return res.status(404).json({ erro: true, mensagem: 'Rota do Waze não encontrada.' });
-      leituras = leiturasWaze(id, cat, ini, fim, todos);
+      leituras = await leiturasWaze(id, cat, ini, fim, todos);
     } else {
       leituras = await leiturasGoogle(Number(id), new Date(ini), new Date(fim), todos);
     }
@@ -434,8 +458,8 @@ router.get('/dia', eAdmin, async (req, res) => {
 });
 
 // GET /api/waze/linha/:id — traçado da rota do Waze ([lat, lng]) para o mini mapa
-router.get('/linha/:id', eAdmin, (req, res) => {
-  const c = lerCatalogo()[req.params.id];
+router.get('/linha/:id', eAdmin, async (req, res) => {
+  const c = (await lerCatalogo([req.params.id]))[req.params.id];
   if (!c) return res.status(404).json({ erro: true, mensagem: 'Rota não encontrada.' });
   res.json({ line: c.line || [] });
 });

@@ -4,6 +4,17 @@ import { useAuth } from '../contexts/AuthContext';
 
 // ─── Ícones inline ────────────────────────────────────────────────────────────
 const Icons = {
+  // Logo oficial do Waze (branco, frontend/public/waze-logo.webp): mostra só o bonequinho, à direita da imagem
+  waze: (
+    <span className="relative block w-5 h-5 overflow-hidden" aria-hidden="true">
+      <img src="/waze-logo.webp" alt="" className="absolute right-0 top-0 h-5 w-auto max-w-none" />
+    </span>
+  ),
+  swap: (
+    <svg viewBox="0 0 24 24" className="w-5 h-5 fill-current">
+      <path d="M6.99 11L3 15l3.99 4v-3H14v-2H6.99v-3zM21 9l-3.99-4v3H10v2h7.01v3L21 9z" />
+    </svg>
+  ),
   compare: (
     <svg viewBox="0 0 24 24" className="w-5 h-5 fill-current">
       <path d="M9 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h4v2h2V1H9v2zm0 15H5l4-5v5zm10-15h-5v2h5v13l-5-6v9h5a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2z" />
@@ -88,27 +99,40 @@ const LogoIcon = ({ size = 'w-4 h-4' }) => (
 );
 
 // ─── Itens de navegação ───────────────────────────────────────────────────────
-const NAV_ITEMS = [
-  { to: '/',            label: 'Dashboard',     icon: Icons.dashboard },
-  { to: '/monitor',     label: 'Monitor',        icon: Icons.monitor   },
-  { to: '/mapa',        label: 'Mapa',           icon: Icons.map       },
-  { to: '/antes-depois', label: 'Antes × Depois', icon: Icons.compare  },
-  { to: '/feriados',    label: 'Dias Não Úteis', icon: Icons.calendar  },
-  { to: '/metodologia', label: 'Metodologia',    icon: Icons.book      },
+// Agrupados pelo que a pessoa vai fazer; min = perfil mínimo (0 todos, 2 User, 99 Admin)
+const GRUPOS = [
+  { titulo: 'Acompanhar', itens: [
+    { to: '/',        label: 'Dashboard', icon: Icons.dashboard, min: 0 },
+    { to: '/monitor', label: 'Monitor',   icon: Icons.monitor,   min: 0 },
+    { to: '/mapa',    label: 'Mapa',      icon: Icons.map,       min: 0 },
+  ] },
+  { titulo: 'Analisar', itens: [
+    { to: '/antes-depois',    label: 'Antes × Depois', icon: Icons.compare, min: 0 },
+    { to: '/comparacao-waze', label: 'Google × Waze',  icon: Icons.swap,    min: 99, logos: true },
+    { to: '/waze',            label: 'Waze',           icon: Icons.waze,    min: 99, imagem: true },
+  ] },
+  { titulo: 'Cadastros', itens: [
+    { to: '/admin',    label: 'Gerenciar Rotas', icon: Icons.route,    min: 2 },
+    { to: '/feriados', label: 'Dias Não Úteis',  icon: Icons.calendar, min: 0 },
+  ] },
+  { titulo: 'Administração', itens: [
+    { to: '/usuarios', label: 'Gerenciar Usuários', icon: Icons.users,    min: 99 },
+    { to: '/ajustes',  label: 'Ajustes',            icon: Icons.settings, min: 99 },
+    { to: '/saude',    label: 'Saúde do Sistema',   icon: Icons.health,   min: 99 },
+    { to: '/agente',   label: 'Agente',             icon: Icons.agent,    min: 99 },
+  ] },
+  { titulo: null, itens: [
+    { to: '/metodologia', label: 'Metodologia', icon: Icons.book, min: 0 },
+  ] },
 ];
 
-const USER_ITEMS = [
-  { to: '/admin', label: 'Gerenciar Rotas', icon: Icons.route },
-];
-
-const ADMIN_ONLY_ITEMS = [
-  { to: '/usuarios', label: 'Gerenciar Usuários', icon: Icons.users    },
-  { to: '/ajustes',  label: 'Ajustes',            icon: Icons.settings },
-  { to: '/saude',    label: 'Saúde do Sistema',   icon: Icons.health   },
-  { to: '/agente',   label: 'Agente',             icon: Icons.agent    },
-  { to: '/waze',     label: 'Waze',               icon: Icons.route    },
-  { to: '/comparacao-waze', label: 'Google × Waze', icon: Icons.route },
-];
+// Logos oficiais das fontes de dados (frontend/public), mostrados ao lado do texto do menu
+const LogoGoogleMaps = () => <img src="/google-maps.png" alt="" className="w-4 h-4" />;
+const LogoWaze = () => (
+  <span className="relative block w-4 h-4 overflow-hidden">
+    <img src="/waze-logo.webp" alt="" className="absolute right-0 top-0 h-4 w-auto max-w-none" />
+  </span>
+);
 
 // ─── NavItem ─────────────────────────────────────────────────────────────────
 function NavItem({ item, active, onClick, collapsed }) {
@@ -125,8 +149,14 @@ function NavItem({ item, active, onClick, collapsed }) {
           : 'text-white/60 hover:text-white hover:bg-white/5 border-transparent'
       }`}
     >
-      <span className="flex-shrink-0">{item.icon}</span>
+      <span className={`flex-shrink-0 ${item.imagem && !active ? 'opacity-60' : ''}`}>{item.icon}</span>
       {!collapsed && <span className="truncate">{item.label}</span>}
+      {!collapsed && item.logos && (
+        <span className={`ml-auto flex items-center gap-1.5 flex-shrink-0 ${active ? '' : 'opacity-70'}`} aria-hidden="true">
+          <LogoGoogleMaps />
+          <LogoWaze />
+        </span>
+      )}
     </Link>
   );
 }
@@ -141,14 +171,11 @@ export default function AppShell({ children }) {
   const location = useLocation();
   const navigate = useNavigate();
 
-  const isAdmin = user?.perfilId === 99;
-  const isUser  = user?.perfilId >= 2;
-
-  const sidebarItems = [
-    ...NAV_ITEMS,
-    ...(isUser  ? USER_ITEMS       : []),
-    ...(isAdmin ? ADMIN_ONLY_ITEMS : []),
-  ];
+  const perfil = user?.perfilId || 0;
+  const grupos = GRUPOS
+    .map((g) => ({ ...g, itens: g.itens.filter((i) => perfil >= i.min) }))
+    .filter((g) => g.itens.length);
+  const sidebarItems = grupos.flatMap((g) => g.itens);
 
   const avatarInitial = user?.name?.charAt(0)?.toUpperCase() || 'U';
 
@@ -225,14 +252,21 @@ export default function AppShell({ children }) {
 
           {/* Navegação */}
           <nav className="flex-1 overflow-y-auto py-2">
-            {sidebarItems.map((item) => (
-              <NavItem
-                key={item.to}
-                item={item}
-                active={isActive(item.to)}
-                onClick={() => setNavOpen(false)}
-                collapsed={!sidebarExpanded}
-              />
+            {grupos.map((g, gi) => (
+              <div key={g.titulo || 'rodape'} className={gi > 0 ? 'mt-2 pt-2 border-t border-white/10' : ''}>
+                {g.titulo && sidebarExpanded && (
+                  <p className="px-4 pt-1 pb-1 text-[11px] font-medium text-white/40">{g.titulo}</p>
+                )}
+                {g.itens.map((item) => (
+                  <NavItem
+                    key={item.to}
+                    item={item}
+                    active={isActive(item.to)}
+                    onClick={() => setNavOpen(false)}
+                    collapsed={!sidebarExpanded}
+                  />
+                ))}
+              </div>
             ))}
           </nav>
 
@@ -254,7 +288,7 @@ export default function AppShell({ children }) {
               </Link>
               <div className={`min-w-0 flex-1 transition-all duration-300 overflow-hidden ${!sidebarExpanded ? 'md:w-0 md:opacity-0' : 'opacity-100'}`}>
                 <p className="text-white text-xs font-medium truncate whitespace-nowrap">{user?.name}</p>
-                <p className="text-white/40 text-xs whitespace-nowrap">{isAdmin ? 'Administrador' : 'Usuário'}</p>
+                <p className="text-white/40 text-xs whitespace-nowrap">{perfil === 99 ? 'Administrador' : 'Usuário'}</p>
               </div>
             </div>
             <button
@@ -335,7 +369,7 @@ export default function AppShell({ children }) {
               }`}
               style={{ minWidth: 64 }}
             >
-              <span className="w-5 h-5 flex items-center justify-center">{item.icon}</span>
+              <span className={`w-5 h-5 flex items-center justify-center ${item.imagem && !active ? 'opacity-50' : ''}`}>{item.icon}</span>
               <span className="text-[10px] font-medium leading-tight text-center px-1">{item.label}</span>
             </Link>
           );

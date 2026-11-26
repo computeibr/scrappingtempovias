@@ -136,3 +136,47 @@ CREATE TABLE IF NOT EXISTS category_shares (
     "updatedAt" TIMESTAMPTZ   DEFAULT NOW(),
     UNIQUE NULLS NOT DISTINCT ("ownerId", categoria, email)
 );
+
+-- ─── Waze Traffic View (Waze for Cities) ─────────────────────────────────────
+-- Gravado por controller/wazeColetor.js. A URL do feed NUNCA vai para o banco:
+-- fica só no .env (TRAFFICVIEW_URLS); aqui guardamos apenas o nome dado ao feed.
+
+-- Catálogo: id = código da rota no próprio Waze
+CREATE TABLE IF NOT EXISTS waze_rotas (
+    id            VARCHAR(32)   PRIMARY KEY,
+    feed          VARCHAR(50)   NOT NULL,          -- nome do feed no .env (ex.: principal, barra)
+    name          VARCHAR(255),
+    from_name     VARCHAR(255),
+    to_name       VARCHAR(255),
+    length        INTEGER,                          -- metros (versão atual do traçado)
+    line          JSONB,                            -- [[lat, lng], ...] da versão atual
+    primeira_vez  TIMESTAMPTZ   NOT NULL,
+    ultima_vez    TIMESTAMPTZ   NOT NULL
+);
+
+-- Versões do traçado: editar a rota no Waze mantém o id e muda extensão/traçado
+CREATE TABLE IF NOT EXISTS waze_rota_versoes (
+    id       SERIAL       PRIMARY KEY,
+    rota_id  VARCHAR(32)  NOT NULL REFERENCES waze_rotas(id) ON DELETE CASCADE,
+    length   INTEGER      NOT NULL,
+    line     JSONB,                                 -- NULL quando o traçado antigo não foi guardado
+    desde    TIMESTAMPTZ  NOT NULL,
+    UNIQUE (rota_id, desde)
+);
+
+-- Leituras a cada 5 min. situacao: ok | sem_dados (time = 0) | ausente (sumiu do feed)
+-- UNIQUE (rota_id, update_time): computador e VPS podem gravar a mesma leitura sem duplicar
+CREATE TABLE IF NOT EXISTS waze_leituras (
+    id               BIGSERIAL    PRIMARY KEY,
+    rota_id          VARCHAR(32)  NOT NULL REFERENCES waze_rotas(id) ON DELETE CASCADE,
+    coletado_em      TIMESTAMPTZ  NOT NULL,
+    update_time      BIGINT       NOT NULL,         -- updateTime do feed (ms)
+    time_s           INTEGER,
+    historic_time_s  INTEGER,
+    length_m         INTEGER,
+    jam_level        SMALLINT,
+    situacao         VARCHAR(10)  NOT NULL,
+    UNIQUE (rota_id, update_time)
+);
+CREATE INDEX IF NOT EXISTS idx_waze_leituras_rota_coletado ON waze_leituras (rota_id, coletado_em);
+CREATE INDEX IF NOT EXISTS idx_waze_leituras_coletado ON waze_leituras (coletado_em);

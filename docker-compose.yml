@@ -23,6 +23,9 @@ services:
       DB_SSL: ${DB_SSL:-false}
       ETL_ENABLED: ${ETL_ENABLED:-false}
       ETL_FAILOVER: ${ETL_FAILOVER:-false}
+      ETL_FAILOVER_MINUTOS: ${ETL_FAILOVER_MINUTOS:-10}
+      WAZE_ENABLED: ${WAZE_ENABLED:-false}
+      TRAFFICVIEW_URLS: ${TRAFFICVIEW_URLS:-}
     volumes:
       # Volume persistente para avatares — sobrevive a qualquer redeploy
       - uploads:/app/public/upload
