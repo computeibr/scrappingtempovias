@@ -86,10 +86,10 @@ function montarVersoes(catalogo, leituras) {
       );
     }
   }
-  // 3. Leituras (coleta sem updateTime usa coletadoEm como chave)
+  // 3. Leituras
   let novas = 0;
   for (const [i, l] of leituras.entries()) {
-    novas += await gravarLeituras({ ...l, updateTime: l.updateTime || l.coletadoEm });
+    novas += await gravarLeituras(l); // chave = faixa de 5 min de coletadoEm
     if ((i + 1) % 200 === 0) console.log(`  ${i + 1}/${leituras.length} coletas…`);
   }
   console.log(`Importação concluída: ${novas} leituras novas gravadas (as que já existiam foram ignoradas).`);

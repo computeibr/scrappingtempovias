@@ -6,7 +6,7 @@
 //
 // Failover igual ao ETL do Google: com ETL_FAILOVER=true (VPS) só coleta se a última leitura do Waze
 // no banco tiver mais de ETL_FAILOVER_MINUTOS. Computador e VPS gravando a mesma leitura não duplica
-// (UNIQUE rota_id + update_time).
+// (UNIQUE rota_id + update_time, onde update_time = início da faixa de 5 min da coleta).
 const { db, parseLinha, atualizarCatalogo, gravarLeituras } = require('../utils/wazeBanco');
 
 const FAILOVER = process.env.ETL_FAILOVER === 'true';
@@ -37,7 +37,6 @@ async function coletarFeed(feed, agora) {
   if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
   const dados = await resp.json();
   const rotas = dados.routes || [];
-  const updateTime = dados.updateTime || agora;
 
   return db.transaction(async (transaction) => {
     await atualizarCatalogo(feed.nome, rotas.map((r) => ({
@@ -52,7 +51,6 @@ async function coletarFeed(feed, agora) {
 
     const gravadas = await gravarLeituras({
       coletadoEm: agora,
-      updateTime,
       rotas: rotas.map((r) => ({ id: r.id, time: r.time, historicTime: r.historicTime, length: r.length, jamLevel: r.jamLevel })),
       ausentes,
     }, transaction);

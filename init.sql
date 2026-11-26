@@ -165,12 +165,13 @@ CREATE TABLE IF NOT EXISTS waze_rota_versoes (
 );
 
 -- Leituras a cada 5 min. situacao: ok | sem_dados (time = 0) | ausente (sumiu do feed)
--- UNIQUE (rota_id, update_time): computador e VPS podem gravar a mesma leitura sem duplicar
+-- UNIQUE (rota_id, update_time): uma leitura por rota a cada 5 min — computador e VPS (ou um reinício) não duplicam.
+-- Não usar o updateTime do feed: ele muda a cada download.
 CREATE TABLE IF NOT EXISTS waze_leituras (
     id               BIGSERIAL    PRIMARY KEY,
     rota_id          VARCHAR(32)  NOT NULL REFERENCES waze_rotas(id) ON DELETE CASCADE,
     coletado_em      TIMESTAMPTZ  NOT NULL,
-    update_time      BIGINT       NOT NULL,         -- updateTime do feed (ms)
+    update_time      BIGINT       NOT NULL,         -- início da faixa de 5 min da coleta (ms) — chave de leitura única
     time_s           INTEGER,
     historic_time_s  INTEGER,
     length_m         INTEGER,

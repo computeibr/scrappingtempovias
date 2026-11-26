@@ -69,10 +69,16 @@ function novaVersao(id, r, quando, transaction) {
   );
 }
 
-// Grava as leituras de uma coleta. Leitura repetida (mesma rota + updateTime) é ignorada.
+// Início da faixa de 5 min (ms) — chave de leitura única por rota. O updateTime do feed NÃO serve:
+// muda a cada download, e duas coletas do mesmo momento (computador + VPS, reinício) duplicavam.
+const CINCO_MIN = 5 * 60 * 1000;
+const faixa5min = (ms) => Math.floor(ms / CINCO_MIN) * CINCO_MIN;
+
+// Grava as leituras de uma coleta. Segunda leitura da mesma rota na mesma faixa de 5 min é ignorada.
 // rotas: [{ id, time, historicTime, length, jamLevel }]; ausentes: [id] (sumiram do feed)
-async function gravarLeituras({ coletadoEm, updateTime, rotas, ausentes }, transaction) {
+async function gravarLeituras({ coletadoEm, rotas, ausentes }, transaction) {
   const quando = new Date(coletadoEm);
+  const updateTime = faixa5min(coletadoEm); // coluna update_time guarda a faixa de 5 min
   const linhas = [
     ...rotas.map((r) => [String(r.id), quando, updateTime, r.time ?? null, r.historicTime ?? null, r.length ?? null,
       r.jamLevel ?? null, r.time > 0 ? 'ok' : 'sem_dados']),
@@ -87,4 +93,4 @@ async function gravarLeituras({ coletadoEm, updateTime, rotas, ausentes }, trans
   return n;
 }
 
-module.exports = { db, parseLinha, atualizarCatalogo, gravarLeituras, outraVersao, LEITURAS_VERSAO };
+module.exports = { db, parseLinha, atualizarCatalogo, gravarLeituras, outraVersao, LEITURAS_VERSAO, faixa5min };
