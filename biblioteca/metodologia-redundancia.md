@@ -57,3 +57,7 @@ Na máquina local (Windows), o sistema usa **PM2** com `pm2-windows-startup` par
 - **Queda prolongada da internet local:** se a máquina estiver ligada mas sem internet, o Puppeteer não consegue acessar o Google Maps. As tentativas falham silenciosamente e são registradas no log
 - **Mudanças no layout do Google Maps:** o Google pode alterar o HTML da página, quebrando o scraping. Monitorar os logs periodicamente é recomendado
 - **Replicação do banco de dados:** não há replicação automática. Um backup manual ou automatizado do PostgreSQL é recomendado para ambientes de produção críticos
+
+## Waze com o mesmo esquema
+
+A coleta do Waze segue a mesma regra do Google: o computador local coleta sempre e a VPS assume se ele ficar mais de 10 minutos sem gravar. Se os dois gravarem a mesma leitura, ela é registrada uma vez só.

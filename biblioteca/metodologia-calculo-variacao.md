@@ -45,9 +45,9 @@ Em dias com coleta a cada 5 minutos, uma hora tem até 12 leituras. Em 3 semanas
 
 | Status | Condição | Cor |
 |---|---|---|
-| Acima da média | variação > +5% | Vermelho |
-| Na média | variação entre -5% e +5% | Cinza |
-| Abaixo da média | variação < -5% | Verde |
+| Mais lento que o normal | variação > +5% | Vermelho |
+| Normal | variação entre -5% e +5% | Cinza |
+| Mais rápido que o normal | variação < -5% | Verde |
 | Sem histórico | menos de 1 leitura válida no período | Amarelo |
 | Sem dados | nenhuma leitura registrada | Cinza claro |
 
@@ -62,4 +62,8 @@ A faixa de tolerância de ±5% evita falsos alertas causados por pequenas flutua
 > Tempo atual: 45 min  
 > Histórico das últimas 3 quartas-feiras às 08h: 35 min, 38 min, 37 min  
 > Média histórica: 36,7 min  
-> Variação: ((45 - 36,7) / 36,7) × 100 = **+22,6% — Acima da média**
+> Variação: ((45 - 36,7) / 36,7) × 100 = **+22,6% — ▲ 22,6% mais lento que o normal**
+
+## Como ler a porcentagem
+
+Tempo de viagem menor é melhor. Por isso o sistema não mostra porcentagem com sinal de menos: uma queda de 81% aparece como "▼ 81% mais rápido", sempre acompanhada do tempo normal em minutos. Nas telas de comparação, o resultado vem escrito: "Melhorou", "Piorou" ou "Sem mudança" (variação de até 5%).

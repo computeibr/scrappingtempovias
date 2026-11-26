@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import AppShell from '../../components/AppShell';
+import { useAuth } from '../../contexts/AuthContext';
 
 // ─── Conteúdo da biblioteca embutido no frontend ─────────────────────────────
 // Fonte de verdade: /biblioteca/*.md no repositório
@@ -10,7 +11,7 @@ const SECOES = [
     id: 'calculo-variacao',
     titulo: 'Cálculo de Variação do Tempo de Percurso',
     icone: '📊',
-    resumo: 'Como o sistema calcula se o trânsito está acima ou abaixo da média histórica.',
+    resumo: 'Como o sistema calcula se a rota está mais lenta ou mais rápida que o normal.',
     blocos: [
       {
         tipo: 'texto',
@@ -20,7 +21,7 @@ const SECOES = [
         tipo: 'formula',
         titulo: 'Fórmula de variação',
         conteudo: 'variação (%) = ((tempo_atual − média_histórica) / média_histórica) × 100',
-        descricao: 'Se o resultado for +15%, o trânsito está 15% pior que o habitual nesse horário. Se for −10%, está 10% melhor.',
+        descricao: 'Se o resultado for +15%, a rota está 15% mais lenta que o normal nesse horário. Se for −10%, está 10% mais rápida — e a tela mostra "▼ 10% mais rápido", sem o sinal de menos.',
       },
       {
         tipo: 'destaque',
@@ -33,13 +34,18 @@ const SECOES = [
         conteudo: '3 semanas garantem pelo menos 3 amostras do mesmo dia da semana e horário — suficiente para uma média representativa. Usar um período muito longo incorporaria variações sazonais (verão vs inverno, obras, períodos de festas) que distorceriam a referência.',
       },
       {
+        tipo: 'destaque',
+        titulo: 'Como ler a porcentagem',
+        conteudo: 'Tempo de viagem menor é melhor. Por isso o sistema não mostra porcentagem com sinal de menos: uma queda de 81% aparece como "▼ 81% mais rápido", sempre acompanhada do tempo normal em minutos. Nas telas de comparação, o resultado vem escrito: "Melhorou", "Piorou" ou "Sem mudança" (variação de até 5%).',
+      },
+      {
         tipo: 'tabela',
         titulo: 'Classificação de status',
         cabecalho: ['Status', 'Condição', 'Cor'],
         linhas: [
-          ['Acima da média', 'Variação > +5%', 'Vermelho'],
-          ['Na média', 'Variação entre −5% e +5%', 'Cinza'],
-          ['Abaixo da média', 'Variação < −5%', 'Verde'],
+          ['Mais lento que o normal', 'Variação > +5%', 'Vermelho'],
+          ['Normal', 'Variação entre −5% e +5%', 'Cinza'],
+          ['Mais rápido que o normal', 'Variação < −5%', 'Verde'],
           ['Sem histórico', 'Nenhuma leitura válida no período', 'Amarelo'],
           ['Sem dados', 'Nenhuma leitura registrada', 'Cinza claro'],
         ],
@@ -53,8 +59,65 @@ const SECOES = [
           'Tempo atual: 45 min',
           'Histórico das últimas 3 quartas-feiras às 08h: 35, 38 e 37 min',
           'Média histórica: 36,7 min',
-          'Variação: ((45 − 36,7) / 36,7) × 100 = +22,6% → Acima da média',
+          'Variação: ((45 − 36,7) / 36,7) × 100 = +22,6% → ▲ 22,6% mais lento que o normal',
         ],
+      },
+    ],
+  },
+  {
+    id: 'antes-depois',
+    titulo: 'Antes × Depois: comparar uma rota em dois períodos',
+    icone: '🔁',
+    resumo: 'Como medir o efeito de uma obra ou mudança comparando a mesma rota antes e depois.',
+    blocos: [
+      {
+        tipo: 'texto',
+        conteudo: 'A tela Antes × Depois compara a mesma rota em dois períodos escolhidos por você — por exemplo, as semanas antes de uma obra e os dias depois da inauguração. Ela responde: o tempo de viagem melhorou, piorou ou continuou igual?',
+      },
+      {
+        tipo: 'passos',
+        titulo: 'Como usar',
+        itens: [
+          'Escolha a categoria (opcional) e a rota; o mapa mostra o traçado cadastrado',
+          'Informe as datas de início e fim do período "Antes" e do período "Depois" (para um dia só, use a mesma data nos dois campos)',
+          'Marque os dias da semana — o padrão é segunda a sexta',
+          'Escolha as horas: um turno (Madrugada 0h–6h, Manhã 6h–12h, Tarde 12h–18h, Noite 18h–24h), o dia todo ou horas soltas',
+          'Feriados ficam de fora, a menos que você marque "Incluir feriados"',
+        ],
+      },
+      {
+        tipo: 'destaque',
+        titulo: 'Como ler o resultado',
+        conteudo: 'O resultado aparece por extenso: "Melhorou" quando o tempo médio caiu, "Piorou" quando subiu e "Sem mudança" quando a diferença ficou em até 5%. Sempre com os minutos dos dois períodos — por exemplo, "58% menos tempo, de 18,6 para 7,9 min (10,7 min a menos)".',
+      },
+      {
+        tipo: 'tabela',
+        titulo: 'O que cada indicador mostra',
+        cabecalho: ['Indicador', 'O que mostra'],
+        linhas: [
+          ['Normalidade', 'Se a média de cada hora do "Depois" ficou dentro do que era comum no "Antes" (a metade central das leituras daquela hora)'],
+          ['Previsibilidade', 'O tempo máximo em 9 de cada 10 viagens. Quanto menor, mais dá para confiar no horário de chegada'],
+          ['Comparado à via livre', 'Quantas vezes o tempo da madrugada (0h–5h, sem trânsito). 1× = sem trânsito'],
+          ['Horas congestionadas', 'Quantas horas do dia ficaram com tempo de 1,5× ou mais o da via livre'],
+          ['Hora de pico', 'A hora mais lenta do dia e se ela adiantou ou atrasou'],
+          ['Desvios de caminho', '% de leituras em que a rota foi feita por outro caminho (outra distância) — sobe com interdições'],
+        ],
+      },
+      {
+        tipo: 'exemplo',
+        titulo: 'Exemplo real: rotatória da Barra (inaugurada em 21/11/2026)',
+        linhas: [
+          'Rota: Ilha 10 (Reserva) → Cebolão',
+          'Filtros: segunda a sexta, manhã (6h–12h), sem feriados',
+          'Antes (01/10 a 20/11): média de 18,6 min',
+          'Depois (21/11 a 26/11): média de 7,9 min',
+          'Resultado: Melhorou — 58% menos tempo (10,7 min a menos)',
+        ],
+      },
+      {
+        tipo: 'destaque',
+        titulo: 'Cuidados na leitura',
+        conteudo: 'Um período com poucos dias pesa muito: um dia atípico muda a média, e a tela avisa quando um dos períodos tem menos de 5 dias. Para comparar a mesma coisa, use os mesmos dias da semana nos dois períodos. Se aparecer o aviso "O caminho mudou", o Google passou a fazer a rota por outro trajeto — a comparação de tempo continua valendo de origem a destino, mas o desenho do mapa pode ser o antigo.',
       },
     ],
   },
@@ -92,6 +155,57 @@ const SECOES = [
         tipo: 'destaque',
         titulo: 'Tratamento de falhas',
         conteudo: 'Cada rota tem até 2 tentativas em caso de falha (timeout, erro de rede). Se ambas falharem, a rota é ignorada no ciclo atual e a coleta continua para as demais. O erro é registrado no log.',
+      },
+    ],
+  },
+  {
+    id: 'waze',
+    titulo: 'Waze (Traffic View)',
+    icone: '🚗',
+    resumo: 'De onde vêm os dados do Waze, o que cada leitura significa e como comparar com o Google.',
+    soAdmin: true,
+    blocos: [
+      {
+        tipo: 'texto',
+        conteudo: 'Além do Google Maps, o sistema lê o feed de rotas do programa Waze for Cities. A cada 5 minutos o feed é baixado e as leituras de todas as rotas cadastradas no Waze são gravadas no banco. As rotas são identificadas pelo código do próprio Waze.',
+      },
+      {
+        tipo: 'tabela',
+        titulo: 'Situação de cada leitura',
+        cabecalho: ['Situação', 'O que significa'],
+        linhas: [
+          ['Com tempo', 'O Waze informou o tempo de percurso (em segundos)'],
+          ['Sem dados', 'A rota veio no feed, mas sem tempo calculado'],
+          ['Sem trânsito', 'A rota sumiu do feed naquela leitura — acontece quando a via está livre'],
+        ],
+      },
+      {
+        tipo: 'destaque',
+        titulo: 'Típico do Waze',
+        conteudo: 'Para cada rota, o Waze informa também o tempo que considera normal para aquele horário. A tela Antes × Depois (fonte Waze) mostra esse "típico" ao lado do tempo medido.',
+      },
+      {
+        tipo: 'destaque',
+        titulo: 'Rota editada no Waze',
+        conteudo: 'Quando alguém edita a rota no Waze, ela mantém o código mas muda de extensão — leituras de antes e depois da edição medem caminhos diferentes, e a tela avisa. Desvios momentâneos (outra extensão por menos de 1 hora) não contam como edição.',
+      },
+      {
+        tipo: 'destaque',
+        titulo: 'Google × Waze',
+        conteudo: 'A comparação entre as duas fontes é sempre pelo tempo total de origem a destino, não pela distância — os dois podem calcular caminhos diferentes. O Google informa minutos inteiros; o Waze, segundos.',
+      },
+      {
+        tipo: 'faq',
+        itens: [
+          {
+            pergunta: 'Por que o Google mostra minutos inteiros e o Waze tem decimais?',
+            resposta: 'O Google Maps exibe o tempo arredondado em minutos ("7 min"); o feed do Waze traz o tempo em segundos. Por isso as médias do Waze têm casas decimais e são mais precisas em rotas curtas.',
+          },
+          {
+            pergunta: 'O que quer dizer "Sem trânsito"?',
+            resposta: 'É a porcentagem de leituras em que a rota não veio no feed do Waze. Observamos que isso acontece quando a via está livre. Se essa porcentagem sobe depois de uma obra, é sinal de melhora.',
+          },
+        ],
       },
     ],
   },
@@ -159,6 +273,11 @@ const SECOES = [
           ['Internet local cai', 'Puppeteer não acessa o Google Maps', 'Nenhum — VPS continua funcionando'],
           ['Banco PostgreSQL cai', 'Falha ao salvar dados', 'Sistema inacessível temporariamente'],
         ],
+      },
+      {
+        tipo: 'destaque',
+        titulo: 'Waze com o mesmo esquema',
+        conteudo: 'A coleta do Waze segue a mesma regra do Google: o computador local coleta sempre e a VPS assume se ele ficar mais de 10 minutos sem gravar. Se os dois gravarem a mesma leitura, ela é registrada uma vez só.',
       },
       {
         tipo: 'destaque',
@@ -303,6 +422,18 @@ const SECOES = [
             pergunta: 'Por que a janela histórica é de 3 semanas e não de 30 dias?',
             resposta: 'O filtro por dia da semana já restringe bastante o conjunto. Em 3 semanas, o mesmo dia da semana aparece 3 vezes — suficiente para uma média representativa sem incorporar variações sazonais de períodos mais longos.',
           },
+          {
+            pergunta: 'O caminho da rota mudou. A comparação ainda vale?',
+            resposta: 'Vale para o tempo de origem a destino, que é o que interessa a quem faz o trajeto. Na tela Antes × Depois, o aviso "O caminho mudou" mostra a distância de antes e de depois; o mapa desenha o traçado cadastrado, que pode ser o antigo. Para ver o caminho de hoje, abra a rota no Google Maps.',
+          },
+          {
+            pergunta: 'Posso comparar dias da semana diferentes?',
+            resposta: 'Pode, mas o resultado mistura o efeito do dia com o da mudança — uma segunda costuma ser diferente de uma sexta. Para medir o efeito de uma obra, use os mesmos dias da semana nos dois períodos.',
+          },
+          {
+            pergunta: 'Por que a tela avisa quando um período tem poucos dias?',
+            resposta: 'Com poucos dias, um dia atípico (chuva, acidente, evento) pesa muito na média. O aviso aparece quando um dos períodos tem menos de 5 dias com leituras; o resultado fica mais confiável a cada semana.',
+          },
         ],
       },
     ],
@@ -445,6 +576,9 @@ function renderBloco(bloco, i) {
 
 export default function Metodologia() {
   const [expandirTodos, setExpandirTodos] = useState(false);
+  const { user } = useAuth();
+  // Seções marcadas com soAdmin (ex.: Waze) só aparecem para Administradores
+  const secoes = SECOES.filter((s) => !s.soAdmin || user?.perfilId === 99);
 
   return (
     <AppShell>
@@ -478,7 +612,7 @@ export default function Metodologia() {
 
         {/* Seções */}
         <div className="space-y-3" key={expandirTodos}>
-          {SECOES.map((secao) => (
+          {secoes.map((secao) => (
             <SecaoControlada key={secao.id} secao={secao} forceOpen={expandirTodos} />
           ))}
         </div>

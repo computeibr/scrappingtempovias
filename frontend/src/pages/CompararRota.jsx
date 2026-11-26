@@ -5,7 +5,8 @@ import {
 import { useJsApiLoader } from '@react-google-maps/api';
 import api from '../services/api';
 import AppShell from '../components/AppShell';
-import { SeletorHoras, rotuloHoras, MapaTracado, MAPS_LIBRARIES } from './Waze';
+import { useAuth } from '../contexts/AuthContext';
+import { SeletorHoras, rotuloHoras, MapaTracado, MAPS_LIBRARIES, linkWazeRota } from './Waze';
 import { descreverVariacao, ESTILO_VARIACAO } from '../utils/variacao';
 
 // Antes × depois: a mesma rota do Google em dois períodos (ex.: antes e depois de uma obra).
@@ -147,7 +148,12 @@ function blocos(horas) {
 
 export default function CompararRota() {
   const hoje = Date.now();
+  const { user } = useAuth();
+  const ehAdmin = user?.perfilId === 99;
+  const [fonte, setFonte] = useState('google'); // 'google' | 'waze' (Waze só para Admin)
   const [rotas, setRotas] = useState([]);
+  const [rotasWaze, setRotasWaze] = useState([]);
+  const [linhaWaze, setLinhaWaze] = useState(null);
   const [categoria, setCategoria] = useState('');
   const [rotaId, setRotaId] = useState('');
   const [aIni, setAIni] = useState(isoSP(hoje - 63 * DIA_MS));
@@ -168,6 +174,17 @@ export default function CompararRota() {
       .catch(() => setErro('Não foi possível carregar as rotas.'));
   }, []);
 
+  useEffect(() => {
+    if (!ehAdmin) return;
+    api.get('/api/waze/rotas', { params: { dias: 1 } })
+      .then(({ data }) => setRotasWaze([...data.rotas].sort((a, b) => (a.name || '').localeCompare(b.name || '', 'pt-BR'))))
+      .catch(() => setRotasWaze([]));
+  }, [ehAdmin]);
+
+  const ehWaze = fonte === 'waze';
+  const nomeFonte = ehWaze ? 'Waze' : 'Google Maps';
+  const trocarFonte = (f) => { setFonte(f); setRotaId(''); setCategoria(''); setDados(null); };
+
   // Traçado da rota escolhida (geometry do cadastro) para o mapa
   const { isLoaded } = useJsApiLoader({
     googleMapsApiKey: import.meta.env.VITE_GOOGLE_MAPS_KEY || '',
@@ -175,14 +192,29 @@ export default function CompararRota() {
     language: 'pt-BR',
     region: 'BR',
   });
-  const rotaSel = rotas.find((r) => String(r.id) === String(rotaId));
+  const rotasDaFonte = ehWaze ? rotasWaze : rotas;
+  const rotaSel = rotasDaFonte.find((r) => String(r.id) === String(rotaId));
+  const linkRota = !rotaSel ? null : ehWaze ? linkWazeRota(rotaSel) : rotaSel.url;
+
+  // Traçado do Waze vem do catálogo (line); o do Google, da geometry do cadastro
+  useEffect(() => {
+    if (!ehWaze || !rotaId) { setLinhaWaze(null); return; }
+    let ativo = true;
+    api.get(`/api/waze/linha/${rotaId}`)
+      .then(({ data }) => ativo && setLinhaWaze(data.line.map(([lat, lng]) => ({ lat, lng }))))
+      .catch(() => ativo && setLinhaWaze([]));
+    return () => { ativo = false; };
+  }, [ehWaze, rotaId]);
   const tracado = useMemo(() => {
-    if (!isLoaded || !rotaSel?.geometry) return null;
-    const path = window.google.maps.geometry.encoding.decodePath(rotaSel.geometry).map((p) => ({ lat: p.lat(), lng: p.lng() }));
+    if (!isLoaded || !rotaSel) return null;
+    const path = ehWaze
+      ? (linhaWaze || [])
+      : rotaSel.geometry ? window.google.maps.geometry.encoding.decodePath(rotaSel.geometry).map((p) => ({ lat: p.lat(), lng: p.lng() })) : [];
+    if (!path.length) return null;
     const bounds = new window.google.maps.LatLngBounds();
     path.forEach((p) => bounds.extend(p));
     return { path, bounds };
-  }, [isLoaded, rotaSel]);
+  }, [isLoaded, rotaSel, ehWaze, linhaWaze]);
 
   // Categoria filtra a lista de rotas do seletor
   const categorias = useMemo(() => [...new Set(rotas.map((r) => r.categoria).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR')), [rotas]);
@@ -199,14 +231,14 @@ export default function CompararRota() {
     let ativo = true;
     setCarregando(true);
     setErro('');
-    api.get(`/api/comparar-rota/${rotaId}`, {
+    api.get(ehWaze ? `/api/comparar-rota/waze/${rotaId}` : `/api/comparar-rota/${rotaId}`, {
       params: { aIni, aFim, bIni, bFim, dias: dias.join(','), horas: horas.join(','), feriados: feriados ? 1 : 0 },
     })
       .then(({ data }) => ativo && setDados(data))
       .catch((e) => ativo && setErro(e.response?.data?.mensagem || 'Não foi possível montar a comparação.'))
       .finally(() => ativo && setCarregando(false));
     return () => { ativo = false; };
-  }, [rotaId, aIni, aFim, bIni, bFim, dias, horas, feriados, periodosOk]);
+  }, [rotaId, aIni, aFim, bIni, bFim, dias, horas, feriados, periodosOk, ehWaze]);
 
   const alternarDia = (d) => {
     const novos = dias.includes(d) ? dias.filter((x) => x !== d) : [...dias, d];
@@ -271,26 +303,43 @@ export default function CompararRota() {
           <header className="flex flex-wrap items-end justify-between gap-3">
             <div>
               <h1 className="text-xl font-bold text-[#13335A]">Antes × depois da rota</h1>
-              <p className="text-sm text-gray-500 mt-0.5">Compare a mesma rota em dois períodos, por exemplo antes e depois de uma obra. Fonte: Google Maps.</p>
+              <p className="text-sm text-gray-500 mt-0.5">Compare a mesma rota em dois períodos, por exemplo antes e depois de uma obra. Fonte: {nomeFonte}.</p>
             </div>
+            {ehAdmin && (
+              <div className="flex rounded-lg border border-gray-300 bg-white overflow-hidden" role="group" aria-label="Fonte dos dados">
+                {[['google', 'Google Maps', '/google-maps.png'], ['waze', 'Waze', null]].map(([valor, nome, logo]) => (
+                  <button
+                    key={valor}
+                    onClick={() => fonte !== valor && trocarFonte(valor)}
+                    aria-pressed={fonte === valor}
+                    className={`flex items-center gap-2 px-3 py-1.5 text-sm transition-colors ${fonte === valor ? 'bg-[#13335A] text-white' : 'text-[#13335A] hover:bg-gray-50'}`}
+                  >
+                    {logo
+                      ? <img src={logo} alt="" className="w-4 h-4" />
+                      : <span className={`relative block w-4 h-4 overflow-hidden rounded-sm ${fonte === valor ? '' : 'bg-[#13335A]'}`}><img src="/waze-logo.webp" alt="" className="absolute right-0 top-0 h-4 w-auto max-w-none" /></span>}
+                    {nome}
+                  </button>
+                ))}
+              </div>
+            )}
           </header>
 
           {/* Filtros — no alto, como no painel do Power BI */}
           <section className="card space-y-4">
-            <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-              <label className="block">
+            <div className={`grid gap-3 ${ehWaze ? '' : 'md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]'}`}>
+              {!ehWaze && <label className="block">
                 <span className="text-xs text-gray-500">Categoria</span>
                 <select className="input mt-1" value={categoria} onChange={(e) => escolherCategoria(e.target.value)}>
                   <option value="">Todas as categorias ({rotas.length} rotas)</option>
                   {categorias.map((c) => <option key={c} value={c}>{c} ({rotas.filter((r) => r.categoria === c).length})</option>)}
                   {rotas.some((r) => !r.categoria) && <option value="__sem">Sem categoria ({rotas.filter((r) => !r.categoria).length})</option>}
                 </select>
-              </label>
+              </label>}
               <label className="block">
                 <span className="text-xs text-gray-500">Rota</span>
                 <select className="input mt-1" value={rotaId} onChange={(e) => setRotaId(e.target.value)}>
-                  <option value="">Escolha a rota{categoria ? ` (${rotasFiltradas.length})` : ''}</option>
-                  {rotasFiltradas.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+                  <option value="">Escolha a rota{ehWaze ? ` do Waze (${rotasWaze.length})` : categoria ? ` (${rotasFiltradas.length})` : ''}</option>
+                  {(ehWaze ? rotasWaze : rotasFiltradas).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
                 </select>
               </label>
             </div>
@@ -298,24 +347,30 @@ export default function CompararRota() {
               {rotaSel && (
                 tracado ? (
                   <div className="mt-2">
-                    <MapaTracado key={rotaSel.id} path={tracado.path} cor={COR_DEPOIS} bounds={tracado.bounds} link={rotaSel.url} classe="w-full h-48 rounded-lg" controles={false} />
+                    <MapaTracado key={`${fonte}-${rotaSel.id}`} path={tracado.path} cor={COR_DEPOIS} bounds={tracado.bounds} link={linkRota} classe="w-full h-48 rounded-lg" controles={false} />
                   </div>
                 ) : (
                   <div className="mt-2 h-48 rounded-lg bg-gray-50 flex items-center justify-center text-xs text-gray-400">
-                    {rotaSel.geometry ? 'Carregando mapa…' : 'Rota sem traçado cadastrado.'}
+                    {(ehWaze ? linhaWaze === null : rotaSel.geometry) ? 'Carregando mapa…' : 'Rota sem traçado cadastrado.'}
                   </div>
                 )
               )}
               {caminhoMudou && (
                 <p className="mt-2 text-sm rounded-md bg-[#F9C600]/15 text-[#5C4500] px-3 py-2 leading-snug">
-                  <strong>O caminho mudou.</strong> Antes o Google fazia esta rota em <strong>{A.km}</strong>; depois, em <strong>{B.km}</strong>.
-                  {' '}O mapa mostra o traçado cadastrado, que pode ser o de antes da mudança. Para ver o caminho de hoje, abra a rota no Google Maps.
+                  <strong>O caminho mudou.</strong> Antes o {nomeFonte} fazia esta rota em <strong>{A.km}</strong>; depois, em <strong>{B.km}</strong>.
+                  {' '}O mapa mostra o traçado {ehWaze ? 'atual da rota no Waze' : 'cadastrado, que pode ser o de antes da mudança'}. Para ver o caminho de hoje, abra a rota no {nomeFonte}.
                   {' '}A comparação de tempo vale de origem a destino, qualquer que seja o caminho.
                 </p>
               )}
-              {rotaSel?.url && (
-                <a href={rotaSel.url} target="_blank" rel="noopener noreferrer" className="inline-block mt-1 text-xs font-medium text-[#2C678C] hover:text-[#13335A] underline underline-offset-2">
-                  Abrir a rota no Google Maps
+              {dados?.edicoes?.length > 0 && (
+                <p className="mt-2 text-sm rounded-md bg-[#F9C600]/15 text-[#5C4500] px-3 py-2 leading-snug">
+                  <strong>A rota foi editada no Waze</strong> em {dados.edicoes.map((e) => `${new Date(e.desde).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} (passou a ter ${e.km})`).join(', ')}.
+                  {' '}Leituras de antes e depois da edição medem caminhos diferentes; prefira períodos do mesmo lado da edição.
+                </p>
+              )}
+              {linkRota && (
+                <a href={linkRota} target="_blank" rel="noopener noreferrer" className="inline-block mt-1 text-xs font-medium text-[#2C678C] hover:text-[#13335A] underline underline-offset-2">
+                  Abrir a rota no {nomeFonte}
                 </a>
               )}
             </div>
@@ -389,7 +444,7 @@ export default function CompararRota() {
                 </div>
                 {(A.dias < 5 || B.dias < 5) && A.n > 0 && B.n > 0 && (
                   <p className="mt-3 text-xs rounded-md bg-[#F9C600]/15 text-[#7A5C00] px-3 py-2">
-                    {A.dias < 5 ? 'O período antes' : 'O período depois'} tem só {Math.min(A.dias, B.dias)} {Math.min(A.dias, B.dias) === 1 ? 'dia' : 'dias'} com leituras.
+                    {A.dias <= B.dias ? 'O período antes' : 'O período depois'} tem só {Math.min(A.dias, B.dias)} {Math.min(A.dias, B.dias) === 1 ? 'dia' : 'dias'} com leituras.
                     Um dia atípico pesa muito — o resultado pode mudar com mais dias.
                   </p>
                 )}
@@ -431,8 +486,23 @@ export default function CompararRota() {
                 <Indicador
                   titulo="Desvios de caminho"
                   antes={A.desvioPct != null ? `${fmtNum(A.desvioPct)}%` : '—'} depois={B.desvioPct != null ? `${fmtNum(B.desvioPct)}%` : '—'}
-                  texto={`Leituras em que o Google mandou por um caminho diferente do mais comum no período (${A.km || '—'} antes, ${B.km || '—'} depois). Sobe quando há interdição ou desvio.`}
+                  texto={`Leituras em que o ${nomeFonte} mandou por um caminho diferente do mais comum no período (${A.km || '—'} antes, ${B.km || '—'} depois). Sobe quando há interdição ou desvio.`}
                 />
+                {ehWaze && (
+                  <>
+                    <Indicador
+                      titulo="Típico do Waze"
+                      antes={fmtMin(A.tipico)} depois={fmtMin(B.tipico)}
+                      texto={`Tempo que o próprio Waze considera normal nesses horários. Medido no depois: ${fmtMin(B.media)}${B.media != null && B.tipico ? ` — ${B.media <= B.tipico ? 'igual ou abaixo' : 'acima'} do típico` : ''}.`}
+                    />
+                    <Indicador
+                      titulo="Sem trânsito"
+                      antes={A.ausentePct != null ? `${fmtNum(A.ausentePct)}%` : '—'} depois={B.ausentePct != null ? `${fmtNum(B.ausentePct)}%` : '—'}
+                      texto="Leituras em que a rota sumiu do feed do Waze, o que acontece quando a via está livre. Quanto maior, melhor."
+                      v={A.ausentePct && B.ausentePct != null ? descreverVariacao(B.ausentePct, A.ausentePct) : null}
+                    />
+                  </>
+                )}
               </div>
 
               {/* Hora a hora */}
